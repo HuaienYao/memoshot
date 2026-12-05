@@ -255,7 +255,13 @@ def item(iid):
     if request.method=="DELETE":
         for f,dir_ in ((r["snapshot_file"],SNAP_DIR),(r["thumb_file"],THUMB_DIR)):
             if f and (dir_/f).exists(): (dir_/f).unlink()
-        conn.execute("DELETE FROM items WHERE id=?",(iid,)); conn.commit(); return jsonify(ok=True)
+        att_names=[a.get("filename","") for a in json.loads(r["attachments"] or "[]")]
+        conn.execute("DELETE FROM items WHERE id=?",(iid,)); conn.commit()
+        for fn in att_names:
+            if fn and not conn.execute("SELECT COUNT(*) n FROM items WHERE attachments LIKE ?",('%'+fn+'%',)).fetchone()["n"]:
+                fp=UPLOAD_DIR/Path(fn).name
+                if fp.exists(): fp.unlink()
+        return jsonify(ok=True)
     j=request.get_json(force=True); sets=[]; args=[]
     for k in ("content","title","description","read_status","pinned","favorite","archived"):
         if k in j: sets.append(f"{k}=?"); args.append(int(j[k]) if k in ("pinned","favorite","archived") else j[k])
@@ -351,6 +357,7 @@ def _cpu_pct():
 @app.route("/api/system")
 @login_required
 def system_info():
+    if not current_user()["is_admin"]: return jsonify(error="admin only"),403
     du=shutil.disk_usage(str(DATA)); mem={}
     try:
         info={}
@@ -369,7 +376,7 @@ def system_info():
     return jsonify(cpu_pct=_cpu_pct(),load=list(os.getloadavg()),memory=mem,
       disk={"total":du.total,"used":du.used,"free":du.free,"pct":round(100*du.used/max(1,du.total),1)},
       data_sizes={"uploads":dir_size(UPLOAD_DIR),"snapshots":dir_size(SNAP_DIR),"thumbnails":dir_size(THUMB_DIR),"db":DB.stat().st_size if DB.exists() else 0},
-      network={"rx_total":rx,"tx_total":tx,**rate},version="2.2.0")
+      network={"rx_total":rx,"tx_total":tx,**rate},version="2.3.0")
 @app.route("/api/attachments")
 @login_required
 def attachments_api():
@@ -422,5 +429,5 @@ def links_page(): return render_template("links.html")
 @admin_required
 def admin_page(): return render_template("admin.html")
 @app.route("/healthz")
-def health(): return jsonify(ok=True,version="2.2.0")
+def health(): return jsonify(ok=True,version="2.3.0")
 if __name__=="__main__": app.run(host="0.0.0.0",port=int(os.environ.get("PORT",8000)))

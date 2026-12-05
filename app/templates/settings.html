@@ -1,7 +1,7 @@
 <!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>设置 · {{site_title}}</title><link rel="stylesheet" href="/static/style.css"></head><body>
 <header class="topbar"><a class="logo" href="/" style="color:#fff;text-decoration:none">📸 {{site_title}}</a><nav class="topnav"><a href="/">首页</a><a href="/attachments">附件</a><a href="/links">链接</a>{% if user.is_admin %}<a href="/admin">全站</a>{% endif %}<a href="/logout">退出</a></nav><span class="user-chip" style="color:#c7d2fe">{{user.username}}{% if user.is_admin %} · 管理员{% endif %}</span></header>
 <main>{% if msg %}<p class="ok-banner">{{msg}}</p>{% endif %}
-<section class="card col"><h3>🖥️ 服务器状态</h3><div id="sysGrid" class="sys-grid"><span class="muted">加载中…（每5秒刷新，网速为两次刷新间的平均速率）</span></div></section>
+{% if user.is_admin %}<section class="card col"><h3>🖥️ 服务器状态</h3><div id="sysGrid" class="sys-grid"><span class="muted">加载中…（每5秒刷新，网速为两次刷新间的平均速率）</span></div></section>{% endif %}
 <section class="card col"><h3>👤 我的账号</h3>
 <form method="post"><input type="hidden" name="form" value="username"><label>修改用户名（至少3位，当前：{{user.username}}）<input name="new_username" required></label><button>修改用户名</button></form>
 <form method="post"><input type="hidden" name="form" value="password"><label>旧密码<input type="password" name="old_password" required></label><label>新密码（至少6位）<input type="password" name="new_password" required></label><button>修改密码</button></form></section>
@@ -10,5 +10,5 @@
 <section class="card col"><h3>👥 用户管理（管理员）</h3>
 <form method="post" action="/settings/user/add" class="inline-form"><input name="username" placeholder="新用户名" required><input name="password" placeholder="初始密码（至少6位）" required><label class="check"><input type="checkbox" name="is_admin"> 管理员</label><button class="primary">➕ 添加用户</button></form>
 {% for u in users %}<div class="user-row"><span><b>{{u.username}}</b>{% if u.is_admin %} · 管理员{% endif %} · 注册 {{u.created_at[:10]}} · ID {{u.id}}</span><span class="row-actions">{% if u.id!=user.id %}<form method="post" action="/settings/user/{{u.id}}/toggle-admin"><button>{{ '取消管理员' if u.is_admin else '设为管理员' }}</button></form><form method="post" action="/settings/user/{{u.id}}/reset-password" onsubmit="return !!this.password.value"><input name="password" placeholder="新密码" size="8"><button>重置密码</button></form><form method="post" action="/settings/user/{{u.id}}/delete" onsubmit="return confirm('删除该用户？')"><button>删除</button></form>{% else %}<span class="muted">（我）</span>{% endif %}</span></div>{% endfor %}
-</section>
+</section>{% endif %}
 </main><script src="/static/system.js"></script></body></html>

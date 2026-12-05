@@ -1,37 +1,72 @@
 # 📸 MemoShot
 
-MemoShot：把 Memos 的随手记和 Readeck 的稍后读合并成一个可 Docker 自托管的程序，数据全部在你自己的服务器上。
+MemoShot 把 Memos 的随手记和 Readeck 的稍后读合并成一个可 Docker 自托管的程序：笔记像 Memos 一样快，书签像 Readeck 一样能存正文、能离线看快照，数据全部在你自己的服务器上。
 
-MemoShot merges Memos-style quick notes and Readeck-style read-it-later bookmarks into one self-hosted Docker app, with all data on your own server.
+MemoShot merges Memos-style quick notes and Readeck-style read-it-later bookmarks into one self-hosted Docker app: notes as fast as Memos, bookmarks with full text and offline snapshots like Readeck, with all data on your own server.
 
 ## 功能 / Features
 
-- 笔记与书签共用时间流、标签和搜索；附件与链接 / Shared timeline/tags/search; attachments and links
-- 附件管理、链接管理、管理员全站总览、服务器状态 / Attachment & link managers, admin overview, server status
-- 用户管理（添加用户、改用户名、重置密码）、多语言 / User management (add users, change username, reset passwords), i18n
+- **笔记（Memos 式）/ Notes (Memos-style)**：统一时间流快速记录，`#标签` 自动提取，置顶 / 收藏 / 归档，全文搜索，随机回顾 / Unified timeline, automatic `#tag` extraction, pin / favourite / archive, full-text search, random review
+- **书签（Readeck 式）/ Bookmarks (Readeck-style)**：保存链接自动抓取标题、摘要、正文和预计阅读时长，未读 / 在读 / 已读状态，列表显示本地缩略图 / Saving a link fetches its title, description, full text and estimated reading time; unread / reading / read states; local thumbnails in the list
+- **离线快照 / Offline snapshots**：保存时生成保留原网页样式（CSS 内联）的快照存入 `data/snapshots/`，断网可看；另有纯正文阅读器模式 / A snapshot preserving the original page styling (inlined CSS) is stored in `data/snapshots/` and works offline; a clean reader mode is also available
+- **附件与链接 / Attachments & links**：笔记和书签可添加附件（图片/文件，存 `data/uploads/`，图片直接预览），笔记也可挂链接并自动抓取预览 / Notes and bookmarks can carry attachments (images/files, stored in `data/uploads/`, images previewed inline); notes can also attach a link with an auto-fetched preview
+- **用户与设置 / Users & settings**：用户名 + 密码登录、用户注册（管理员可关闭）、每用户数据隔离；管理员可添加/管理用户、改站点设置 / Username + password login, user registration (can be disabled by the admin), per-user data isolation; admins can add/manage users and change site settings
+- **管理页 / Management pages**：附件管理、链接管理、全站总览（管理员），服务器状态（CPU/内存/硬盘/网络，仅管理员可见）/ Attachment manager, link manager, admin overview, and server status (CPU/memory/disk/network, admin only)
+- **多语言 / i18n**：简体中文 / 繁體中文 / English / 日本語，右上角切换 / Switchable in the top bar
+- **手机与安卓 / Mobile & Android**：响应式界面 + PWA 可安装并支持系统分享存书签；`android/` 内含 Kotlin WebView 原生壳源码 / Responsive UI + installable PWA with Web Share Target; a Kotlin WebView shell source is included in `android/`
 
 ## 部署 / Deployment
 
+### Docker Compose（本机）/ Local
+
 ```bash
-# 改 docker-compose.yml 里的 MEMOSHOT_PASSWORD 和端口（默认 8025）后：
+# 先改 docker-compose.yml 里的 MEMOSHOT_PASSWORD 和端口（默认 8025）
 docker compose up -d --build
-# 或 Caddy + Cloudflare 方案见 docker-compose.caddy.yml 里的注释
-# After setting MEMOSHOT_PASSWORD and the port (default 8025) in docker-compose.yml:
-docker compose up -d --build
-# For the Caddy + Cloudflare setup, see the comments in docker-compose.caddy.yml
+# 打开 http://服务器IP:8025
 ```
 
-全部数据在 `./data/`（SQLite 数据库 + 快照），备份打包该目录即可。
+### Caddy + Cloudflare（推荐，域名 memo.333002.xyz）/ Caddy + Cloudflare (recommended)
 
-All data lives in `./data/` (SQLite database + snapshots); back up by archiving that directory.
+```bash
+# 1. Cloudflare 后台 → SSL/TLS → Origin Server → Create Certificate
+#    主机名 memo.333002.xyz，有效期 15 年，PEM 格式：
+#    证书存 certs/origin.pem，私钥存 certs/origin-key.pem（私钥不要提交到仓库）
+# 2. Cloudflare DNS：A 记录 memo → 服务器 IP，必须开小黄云（Proxied）
+#    SSL/TLS 模式设为 Full (Strict)（Origin CA 证书只被 Cloudflare 信任）
+# 3. 启动（MemoShot 只绑 127.0.0.1:8025，对外只有 Caddy 的 80/443）
+docker compose -f docker-compose.caddy.yml up -d --build
+# 打开 https://memo.333002.xyz
+```
+
+1. In the Cloudflare dashboard → SSL/TLS → Origin Server → Create Certificate for `memo.333002.xyz`, valid 15 years, PEM format: save the certificate as `certs/origin.pem` and the private key as `certs/origin-key.pem` (never commit the key).
+2. Cloudflare DNS: an A record `memo` → your server IP, **proxied (orange cloud)**, SSL/TLS mode **Full (Strict)** — an Origin CA certificate is only trusted through Cloudflare's proxy.
+3. Start with the command above (MemoShot binds only to `127.0.0.1:8025`; only Caddy exposes 80/443), then open https://memo.333002.xyz
+
+首次启动时，管理员账号由环境变量创建：用户名 `MEMOSHOT_ADMIN_USER`（默认 `admin`），密码 `MEMOSHOT_PASSWORD`（在 compose 文件里改）。
+
+On first start, the admin account is created from environment variables: username `MEMOSHOT_ADMIN_USER` (default `admin`), password `MEMOSHOT_PASSWORD` (set it in the compose file).
+
+## 数据与备份 / Data & Backup
+
+全部数据在 `./data/`：`memoshot.db`（SQLite）、`snapshots/`（快照）、`thumbnails/`（缩略图）、`uploads/`（附件）。备份就是打包这个目录；迁移时把整个项目 + `data/` 拷到新机器重新 `up -d` 即可。根目录的 `clean-orphans.py` 可清理未被引用的孤儿文件（先 dry-run 列清单，带 `delete` 参数才真删）。
+
+All data lives in `./data/`: `memoshot.db` (SQLite), `snapshots/`, `thumbnails/`, `uploads/`. Backing up means archiving that directory; to migrate, copy the project plus `data/` to the new machine and run `up -d` again. `clean-orphans.py` in the project root removes unreferenced orphan files (dry-run first; pass `delete` to actually delete).
+
+## API 简要 / API Summary
+
+`GET/POST /api/items`、`PATCH/DELETE /api/items/<id>`、`POST /api/items/<id>/refetch`、`POST /api/upload`、`GET /api/attachments`、`/api/links`、`/api/system`（仅管理员 / admin only）、`/api/stats`、`/api/export`、`GET /snapshot/<id>`、`GET /reader/<id>`、`GET /thumb/<id>`、`GET /healthz`
 
 ## 技术栈 / Tech Stack
 
-Python Flask + SQLite + BeautifulSoup + 原生 JS PWA，镜像基于 `python:3.12-slim`。
+Python Flask + SQLite + BeautifulSoup（抓取/正文提取/CSS 内联）+ 原生 JS PWA，无前端构建步骤；镜像基于 `python:3.12-slim`，反向代理用 Caddy 2。安卓端为 Kotlin WebView 壳。
 
-Python Flask + SQLite + BeautifulSoup + vanilla-JS PWA, image based on `python:3.12-slim`.
+Python Flask + SQLite + BeautifulSoup (fetching / text extraction / CSS inlining) + vanilla-JS PWA, no frontend build step; the image is based on `python:3.12-slim` with Caddy 2 as the reverse proxy. The Android app is a Kotlin WebView shell.
 
 ## 更新日志 / Changelog
+
+### v2.3.0
+- 注册页删除管理员环境变量说明那一行；顶部栏改回一行布局，搜索栏在同一行内弹性加宽，手机端附件/链接/设置/退出按钮恢复为紧凑小字显示（一行可横向滑动）；磁盘/服务器状态改为仅管理员可见（接口 403、页面不渲染）；删除带附件的笔记/书签时自动删除附件文件并释放空间（带引用检查）；新增 `clean-orphans.py` 清理孤儿文件脚本。
+- Removed the admin environment-variable note from the register page; restored a one-row top bar with the search field flexing wider in the same row, and restored the mobile Attachments/Links/Settings/Logout buttons as compact small-font links in one scrollable row; disk/server status is now admin-only (403 from the API, sections not rendered); deleting a note/bookmark now also deletes its attachment files and frees space (with a reference check); added the `clean-orphans.py` orphan-cleanup script.
 
 ### v2.2.0
 - 顶部搜索栏加宽；新增附件管理页与链接管理页；管理员可查看/管理所有用户的附件、链接与笔记（全站总览）；用户管理增强（后台添加用户、设为/取消管理员、重置密码）；新增修改用户名；设置页顶部 UI 美化并对所有用户开放；新增服务器状态显示（CPU、内存、硬盘、网络速率），附件管理页重点显示磁盘空间。
