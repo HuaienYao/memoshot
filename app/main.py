@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from functools import wraps
 from urllib.parse import urljoin, urlparse
-import sqlite3, requests
+import sqlite3, requests, shutil
 from bs4 import BeautifulSoup
 from flask import Flask, request, jsonify, g, send_from_directory, render_template, session, redirect, abort, Response, send_file
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -164,19 +164,44 @@ def register():
 @app.route("/logout")
 def logout(): session.clear(); return redirect("/login")
 @app.route("/settings",methods=["GET","POST"])
-@admin_required
+@login_required
 def settings_page():
-    conn=db()
+    conn=db(); u=current_user(); msg=""
     if request.method=="POST":
-        if request.form.get("form")=="site":
-            for k in ("site_title","default_lang"): conn.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",(k,request.form.get(k,"")))
-            conn.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('allow_registration',?)",("true" if request.form.get("allow_registration") else "false",)); conn.commit()
-        elif request.form.get("form")=="password":
-            u=current_user()
+        form=request.form.get("form")
+        if form=="username":
+            newname=request.form.get("new_username","").strip()
+            if len(newname)>=3:
+                try: conn.execute("UPDATE users SET username=? WHERE id=?",(newname,u["id"])); conn.commit(); msg="用户名已修改"
+                except sqlite3.IntegrityError: msg="用户名已存在"
+        elif form=="password":
             if check_password_hash(u["password_hash"],request.form.get("old_password","")) and len(request.form.get("new_password",""))>=6:
-                conn.execute("UPDATE users SET password_hash=? WHERE id=?",(generate_password_hash(request.form["new_password"]),u["id"])); conn.commit()
-    users=conn.execute("SELECT id,username,is_admin,created_at FROM users ORDER BY id").fetchall()
-    return render_template("settings.html",users=users)
+                conn.execute("UPDATE users SET password_hash=? WHERE id=?",(generate_password_hash(request.form["new_password"]),u["id"])); conn.commit(); msg="密码已修改"
+            else: msg="旧密码不对或新密码太短"
+        elif form=="site" and u["is_admin"]:
+            for k in ("site_title","default_lang"): conn.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",(k,request.form.get(k,"")))
+            conn.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('allow_registration',?)",("true" if request.form.get("allow_registration") else "false",)); conn.commit(); msg="站点设置已保存"
+    users=conn.execute("SELECT id,username,is_admin,created_at FROM users ORDER BY id").fetchall() if u["is_admin"] else []
+    return render_template("settings.html",users=users,msg=msg)
+@app.route("/settings/user/add",methods=["POST"])
+@admin_required
+def add_user():
+    name=request.form.get("username","").strip(); pw=request.form.get("password","")
+    if len(name)>=3 and len(pw)>=6:
+        try: db().execute("INSERT INTO users(username,password_hash,is_admin,created_at) VALUES(?,?,?,?)",(name,generate_password_hash(pw),1 if request.form.get("is_admin") else 0,now())); db().commit()
+        except sqlite3.IntegrityError: pass
+    return redirect("/settings")
+@app.route("/settings/user/<int:uid>/toggle-admin",methods=["POST"])
+@admin_required
+def toggle_admin(uid):
+    if uid!=session.get("uid"): db().execute("UPDATE users SET is_admin=1-is_admin WHERE id=?",(uid,)); db().commit()
+    return redirect("/settings")
+@app.route("/settings/user/<int:uid>/reset-password",methods=["POST"])
+@admin_required
+def reset_pw(uid):
+    pw=request.form.get("password","")
+    if len(pw)>=6: db().execute("UPDATE users SET password_hash=? WHERE id=?",(generate_password_hash(pw),uid)); db().commit()
+    return redirect("/settings")
 @app.route("/settings/user/<int:uid>/delete",methods=["POST"])
 @admin_required
 def delete_user(uid):
@@ -307,6 +332,95 @@ def uploaded(name):
     if not (UPLOAD_DIR/name).exists(): abort(404)
     return send_file(UPLOAD_DIR/name,max_age=86400)
 
+_net_last={"t":0,"rx":0,"tx":0}
+def _net_totals():
+    rx=tx=0
+    try:
+        for line in Path("/proc/net/dev").read_text().splitlines()[2:]:
+            parts=line.split(":")[-1].split()
+            if len(parts)>=9: rx+=int(parts[0]); tx+=int(parts[8])
+    except Exception: pass
+    return rx,tx
+def _cpu_pct():
+    def read():
+        try:
+            f=[int(x) for x in Path("/proc/stat").read_text().splitlines()[0].split()[1:]]; return sum(f),f[3]
+        except Exception: return 0,0
+    t1,i1=read(); time.sleep(0.1); t2,i2=read()
+    return round(100*(1-(i2-i1)/max(1,t2-t1)),1) if t2>t1 else 0
+@app.route("/api/system")
+@login_required
+def system_info():
+    du=shutil.disk_usage(str(DATA)); mem={}
+    try:
+        info={}
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            k,v=line.split(":"); info[k]=int(v.split()[0])
+        mem={"total_mb":info.get("MemTotal",0)//1024,"used_mb":(info.get("MemTotal",0)-info.get("MemAvailable",0))//1024}
+        mem["pct"]=round(100*mem["used_mb"]/max(1,mem["total_mb"]),1)
+    except Exception: pass
+    rx,tx=_net_totals(); t=time.time(); rate={"rx_bps":0,"tx_bps":0}
+    if _net_last["t"]:
+        dt=t-_net_last["t"]
+        if dt>0: rate={"rx_bps":int((rx-_net_last["rx"])/dt),"tx_bps":int((tx-_net_last["tx"])/dt)}
+    _net_last.update(t=t,rx=rx,tx=tx)
+    def dir_size(d):
+        return sum(f.stat().st_size for f in Path(d).rglob("*") if f.is_file()) if Path(d).exists() else 0
+    return jsonify(cpu_pct=_cpu_pct(),load=list(os.getloadavg()),memory=mem,
+      disk={"total":du.total,"used":du.used,"free":du.free,"pct":round(100*du.used/max(1,du.total),1)},
+      data_sizes={"uploads":dir_size(UPLOAD_DIR),"snapshots":dir_size(SNAP_DIR),"thumbnails":dir_size(THUMB_DIR),"db":DB.stat().st_size if DB.exists() else 0},
+      network={"rx_total":rx,"tx_total":tx,**rate},version="2.2.0")
+@app.route("/api/attachments")
+@login_required
+def attachments_api():
+    conn=db(); u=current_user(); scope=request.args.get("scope","mine")
+    if scope=="all" and u["is_admin"]:
+        rows=conn.execute("SELECT i.*,u.username FROM items i JOIN users u ON u.id=i.user_id ORDER BY i.created_at DESC").fetchall()
+    else:
+        rows=conn.execute("SELECT i.*,? username FROM items i WHERE i.user_id=? ORDER BY i.created_at DESC",(u["username"],u["id"])).fetchall()
+    out=[]
+    for r in rows:
+        for a in json.loads(r["attachments"] or "[]"):
+            fp=UPLOAD_DIR/Path(a.get("filename","")).name
+            out.append({**a,"size":fp.stat().st_size if fp.exists() else a.get("size",0),"exists":fp.exists(),"item_id":r["id"],"item_title":(r["title"] or r["content"] or "")[:60],"item_type":r["type"],"owner":r["username"],"created_at":r["created_at"]})
+    return jsonify(out)
+@app.route("/api/attachments/delete",methods=["POST"])
+@login_required
+def attachments_delete():
+    j=request.get_json(force=True); conn=db(); u=current_user()
+    r=conn.execute("SELECT * FROM items WHERE id=?",(j.get("item_id"),)).fetchone()
+    if not r or (r["user_id"]!=u["id"] and not u["is_admin"]): return jsonify(error="forbidden"),403
+    atts=[a for a in json.loads(r["attachments"] or "[]") if a.get("filename")!=j.get("filename")]
+    conn.execute("UPDATE items SET attachments=? WHERE id=?",(json.dumps(atts),r["id"])); conn.commit()
+    fp=UPLOAD_DIR/Path(j.get("filename","")).name
+    # only delete physical file if no other item references it
+    if fp.exists() and not conn.execute("SELECT COUNT(*) n FROM items WHERE attachments LIKE ?",('%'+j.get("filename","")+'%',)).fetchone()["n"]: fp.unlink()
+    return jsonify(ok=True)
+@app.route("/api/links")
+@login_required
+def links_api():
+    conn=db(); u=current_user(); scope=request.args.get("scope","mine"); q=request.args.get("q","")
+    if scope=="all" and u["is_admin"]:
+        rows=conn.execute("SELECT i.*,u.username owner FROM items i JOIN users u ON u.id=i.user_id WHERE i.url!='' ORDER BY i.created_at DESC").fetchall()
+    else:
+        rows=conn.execute("SELECT i.*,? owner FROM items i WHERE i.user_id=? AND i.url!='' ORDER BY i.created_at DESC",(u["username"],u["id"])).fetchall()
+    out=[{**row_json(r),"owner":r["owner"]} for r in rows]
+    if q: out=[o for o in out if q.lower() in (o["url"]+o["title"]+o["content"]).lower()]
+    return jsonify(out)
+@app.route("/api/admin/items")
+@admin_required
+def admin_items():
+    rows=db().execute("SELECT i.*,u.username owner FROM items i JOIN users u ON u.id=i.user_id ORDER BY i.created_at DESC LIMIT 500").fetchall()
+    return jsonify([{**row_json(r),"owner":r["owner"]} for r in rows])
+@app.route("/attachments")
+@login_required
+def attachments_page(): return render_template("attachments.html")
+@app.route("/links")
+@login_required
+def links_page(): return render_template("links.html")
+@app.route("/admin")
+@admin_required
+def admin_page(): return render_template("admin.html")
 @app.route("/healthz")
-def health(): return jsonify(ok=True,version="2.1.0")
+def health(): return jsonify(ok=True,version="2.2.0")
 if __name__=="__main__": app.run(host="0.0.0.0",port=int(os.environ.get("PORT",8000)))

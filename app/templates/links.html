@@ -1,0 +1,12 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>链接管理 · {{site_title}}</title><link rel="stylesheet" href="/static/style.css"></head><body>
+<header class="topbar"><a class="logo" href="/" style="color:#fff;text-decoration:none">📸 {{site_title}}</a><nav class="topnav"><a href="/">首页</a><a href="/attachments">附件</a><a href="/settings">设置</a></nav></header>
+<main><h2>🔗 链接管理</h2>
+<div class="row">{% if user.is_admin %}<label class="check"><input type="checkbox" id="scopeAll"> 查看全站（管理员）</label>{% endif %}<input id="q" placeholder="搜索链接 / 标题" style="flex:1"><select id="st" style="width:auto"><option value="">全部状态</option><option value="unread">未读</option><option value="read">已读</option></select></div>
+<div id="list" style="margin-top:12px"></div></main><script>
+const $=s=>document.querySelector(s);function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}function host(u){try{return new URL(u).hostname}catch(e){return ''}}
+async function load(){const scope=$('#scopeAll')&&$('#scopeAll').checked?'all':'mine';const d=await (await fetch('/api/links?scope='+scope+'&q='+encodeURIComponent($('#q').value||''))).json();const st=$('#st').value;
+const rows=d.filter(i=>!st||i.read_status===st);
+$('#list').innerHTML=rows.length?rows.map(i=>`<div class="card">${i.has_thumb?`<img class="thumb" loading="lazy" src="/thumb/${i.id}">`:''}<div class="card-main"><div class="muted">${host(i.url)} · ${i.read_status} · ${i.created_at.slice(0,10)}${scope==='all'?' · 用户 '+esc(i.owner):''} · 来自${i.type==='bookmark'?'书签':'笔记'}</div><h3>${esc(i.title||i.url)}</h3><a class="url" href="${i.url}" target="_blank" rel="noopener">${esc(i.url)}</a><div class="actions">${i.snapshot_file?`<a href="/snapshot/${i.id}" target="_blank"><button>📸 快照</button></a>`:''}<a href="/reader/${i.id}"><button>📖 阅读器</button></a><button onclick="refetch(${i.id})">↻ 重抓</button></div></div></div>`).join(''):'<p class="muted">暂无链接</p>'}
+async function refetch(id){await fetch('/api/items/'+id+'/refetch',{method:'POST'});load()}
+if($('#scopeAll'))$('#scopeAll').onchange=load;$('#q').oninput=load;$('#st').onchange=load;load();
+</script></body></html>

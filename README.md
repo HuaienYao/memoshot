@@ -6,10 +6,9 @@ MemoShot merges Memos-style quick notes and Readeck-style read-it-later bookmark
 
 ## 功能 / Features
 
-- 笔记与书签共用时间流、标签和搜索 / Notes and bookmarks share one timeline, tags and search
-- 书签本地缩略图、保留样式的快照 v2、阅读器模式 / Local bookmark thumbnails, styled snapshot v2, reader mode
-- 笔记/书签可添加附件，笔记可添加链接 / Attachments for notes/bookmarks; links for notes
-- 用户名+密码登录、用户注册、系统设置、多语言（简/繁/英/日）/ Username+password login, user registration, system settings, i18n (zh-CN/zh-TW/en/ja)
+- 笔记与书签共用时间流、标签和搜索；附件与链接 / Shared timeline/tags/search; attachments and links
+- 附件管理、链接管理、管理员全站总览、服务器状态 / Attachment & link managers, admin overview, server status
+- 用户管理（添加用户、改用户名、重置密码）、多语言 / User management (add users, change username, reset passwords), i18n
 
 ## 部署 / Deployment
 
@@ -33,6 +32,10 @@ Python Flask + SQLite + BeautifulSoup + 原生 JS PWA，镜像基于 `python:3.1
 Python Flask + SQLite + BeautifulSoup + vanilla-JS PWA, image based on `python:3.12-slim`.
 
 ## 更新日志 / Changelog
+
+### v2.2.0
+- 顶部搜索栏加宽；新增附件管理页与链接管理页；管理员可查看/管理所有用户的附件、链接与笔记（全站总览）；用户管理增强（后台添加用户、设为/取消管理员、重置密码）；新增修改用户名；设置页顶部 UI 美化并对所有用户开放；新增服务器状态显示（CPU、内存、硬盘、网络速率），附件管理页重点显示磁盘空间。
+- Widened the top search bar; added attachment and link management pages; admins can view/manage all users' attachments, links and notes (site-wide overview); improved user management (add users from the backend, toggle admin, reset passwords); added change-username; prettier settings top UI, open to all users; added server status (CPU, memory, disk, network rate), with disk space highlighted on the attachment page.
 
 ### v2.1.0
 - 笔记（和书签）可添加附件：上传图片/文件（单个最大 20MB，存 `data/uploads/`），图片在卡片中预览；笔记可添加链接，保存后自动抓取标题、封面和快照，按链接预览展示。
