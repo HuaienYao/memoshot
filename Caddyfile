@@ -1,0 +1,5 @@
+memo.333002.xyz {
+	tls /certs/origin.pem /certs/origin-key.pem
+	reverse_proxy memoshot:8000
+	encode gzip
+}

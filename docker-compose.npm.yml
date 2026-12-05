@@ -1,0 +1,22 @@
+# MemoShot + Nginx Proxy Manager — override (use alongside docker-compose.yml)
+# Why: the shipped docker-compose.yml has no `networks:` block, so a plain
+# `docker compose up` puts memoshot on its own default network and NPM
+# (on the external `npm-proxy` network) cannot resolve `memoshot:8000`.
+# This is the same trap as IMS in Nov 2026 — fix it permanently here
+# instead of a temporary `docker network connect`, which drops on recreate.
+#
+# Usage on the Dedirock server (after editing the password in docker-compose.yml):
+#   docker compose -f docker-compose.yml -f docker-compose.npm.yml up -d --build
+#   docker exec nginx-proxy-manager getent hosts memoshot   # should resolve
+# Then in NPM (http://216.45.59.75:81) add a Proxy Host:
+#   Forward Hostname/IP: memoshot   Forward Port: 8000
+#   (NOT 127.0.0.1:8025 — NPM resolves container names only on npm-proxy)
+#   Scheme: http, Cache Assets / Block Common Exploits as you prefer, SSL: request a cert.
+services:
+  memoshot:
+    networks:
+      - npm-proxy
+
+networks:
+  npm-proxy:
+    external: true

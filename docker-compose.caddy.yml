@@ -1,0 +1,56 @@
+# MemoShot on a NEW server — Caddy + Cloudflare Origin CA (15-year) cert
+# Domain: memo.333002.xyz
+#
+# Why Caddy here instead of NPM: single app on a clean server — Caddy is one
+# small container + a 4-line Caddyfile (config as code, copy-paste backup),
+# no admin panel / database like NPM, and no cross-project Docker network
+# trap: caddy and memoshot live in THIS compose project, so `memoshot`
+# resolves by service name automatically.
+#
+# Usage:
+#   1. Edit the two MEMOSHOT_* values below.
+#   2. Put the Cloudflare Origin CA cert + key here:
+#        certs/origin.pem       (certificate)
+#        certs/origin-key.pem   (private key)
+#      Cloudflare dashboard → SSL/TLS → Origin Server → Create Certificate
+#      Hostnames: memo.333002.xyz (or *.333002.xyz), validity 15 years.
+#      Cloudflare SSL mode MUST be Full (Strict).
+#      DNS: A record for memo → this server, proxied (orange cloud ON).
+#      Note: an Origin CA cert is only trusted through Cloudflare's proxy;
+#      hitting the origin IP directly will show an untrusted-cert warning.
+#   3. docker compose -f docker-compose.caddy.yml up -d --build
+#   4. Check: curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8025/healthz  → 200
+#      Then open https://memo.333002.xyz
+services:
+  memoshot:
+    build: .
+    image: memoshot:latest
+    container_name: memoshot
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8000"   # localhost only, for health checks; public traffic goes through Caddy
+    environment:
+      - MEMOSHOT_PASSWORD=CHANGE_ME_password
+      - MEMOSHOT_SECRET=CHANGE_ME_long_random_string
+      - TZ=Asia/Shanghai
+    volumes:
+      - ./data:/data
+
+  caddy:
+    image: caddy:2
+    container_name: caddy
+    restart: unless-stopped
+    depends_on:
+      - memoshot
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./certs:/certs:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:
