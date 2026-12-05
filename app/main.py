@@ -12,6 +12,7 @@ BASE=Path(__file__).parent
 DATA=Path(os.environ.get("DATA_DIR","/data")); DATA.mkdir(parents=True,exist_ok=True)
 SNAP_DIR=DATA/"snapshots"; SNAP_DIR.mkdir(exist_ok=True)
 THUMB_DIR=DATA/"thumbnails"; THUMB_DIR.mkdir(exist_ok=True)
+UPLOAD_DIR=DATA/"uploads"; UPLOAD_DIR.mkdir(exist_ok=True)
 DB=DATA/"memoshot.db"
 ADMIN_USER=os.environ.get("MEMOSHOT_ADMIN_USER","admin")
 ADMIN_PASSWORD=os.environ.get("MEMOSHOT_PASSWORD","")
@@ -24,10 +25,10 @@ def db():
         g.db=sqlite3.connect(DB); g.db.row_factory=sqlite3.Row; c=g.db
         c.execute("""CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,username TEXT UNIQUE NOT NULL,password_hash TEXT NOT NULL,is_admin INTEGER DEFAULT 0,created_at TEXT NOT NULL)""")
         c.execute("""CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT)""")
-        c.execute("""CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY AUTOINCREMENT,type TEXT NOT NULL,content TEXT DEFAULT '',url TEXT DEFAULT '',title TEXT DEFAULT '',description TEXT DEFAULT '',snapshot_file TEXT DEFAULT '',thumb_file TEXT DEFAULT '',image_url TEXT DEFAULT '',text_content TEXT DEFAULT '',reading_minutes INTEGER DEFAULT 0,read_status TEXT DEFAULT 'unread',pinned INTEGER DEFAULT 0,favorite INTEGER DEFAULT 0,archived INTEGER DEFAULT 0,tags TEXT DEFAULT '[]',user_id INTEGER DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY AUTOINCREMENT,type TEXT NOT NULL,content TEXT DEFAULT '',url TEXT DEFAULT '',title TEXT DEFAULT '',description TEXT DEFAULT '',snapshot_file TEXT DEFAULT '',thumb_file TEXT DEFAULT '',image_url TEXT DEFAULT '',text_content TEXT DEFAULT '',reading_minutes INTEGER DEFAULT 0,read_status TEXT DEFAULT 'unread',pinned INTEGER DEFAULT 0,favorite INTEGER DEFAULT 0,archived INTEGER DEFAULT 0,tags TEXT DEFAULT '[]',attachments TEXT DEFAULT '[]',user_id INTEGER DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)""")
         # migrations for v1 databases
         cols=[r[1] for r in c.execute("PRAGMA table_info(items)").fetchall()]
-        for col,ddl in [("thumb_file","TEXT DEFAULT ''"),("image_url","TEXT DEFAULT ''"),("user_id","INTEGER DEFAULT 1")]:
+        for col,ddl in [("thumb_file","TEXT DEFAULT ''"),("image_url","TEXT DEFAULT ''"),("user_id","INTEGER DEFAULT 1"),("attachments","TEXT DEFAULT '[]'")]:
             if col not in cols: c.execute(f"ALTER TABLE items ADD COLUMN {col} {ddl}")
         for k,v in [("site_title","MemoShot"),("allow_registration","true"),("default_lang","zh-CN"),("snapshot_inlining","true")]:
             c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)",(k,v))
@@ -44,7 +45,9 @@ def close_db(e=None):
 def now(): return datetime.now(timezone.utc).isoformat()
 def extract_tags(t): return sorted(set(re.findall(r"#([\w\u4e00-\u9fff\-]+)",t or "")))
 def row_json(r):
-    d=dict(r); d["tags"]=json.loads(d.get("tags") or "[]")
+    d=dict(r); d["tags"]=json.loads(d.get("tags") or "[]");
+    try: d["attachments"]=json.loads(d.get("attachments") or "[]")
+    except Exception: d["attachments"]=[]
     for k in ("pinned","favorite","archived"): d[k]=bool(d.get(k))
     d["has_thumb"]=bool(d.get("thumb_file")); return d
 def setting(k):
@@ -200,7 +203,12 @@ def items():
             if j.get("fetch",True): extra=fetch_snapshot(url)
             cur=conn.execute("INSERT INTO items(type,content,url,title,description,snapshot_file,thumb_file,image_url,text_content,reading_minutes,tags,user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(typ,j.get("content",""),url,j.get("title") or extra.get("title",""),j.get("description") or extra.get("description",""),extra.get("snapshot_file",""),extra.get("thumb_file",""),extra.get("image_url",""),extra.get("text",""),extra.get("reading_minutes",0),json.dumps(sorted(set(tags))),uid,now(),now()))
         else:
-            cur=conn.execute("INSERT INTO items(type,content,tags,user_id,created_at,updated_at) VALUES(?,?,?,?,?,?)",(typ,j.get("content",""),json.dumps(sorted(set(tags))),uid,now(),now()))
+            note_url=(j.get("url") or "").strip(); atts=json.dumps(j.get("attachments") or [])
+            if note_url:
+                if j.get("fetch",True): extra=fetch_snapshot(note_url)
+                cur=conn.execute("INSERT INTO items(type,content,url,title,description,snapshot_file,thumb_file,image_url,text_content,reading_minutes,tags,attachments,user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(typ,j.get("content",""),note_url,extra.get("title",""),extra.get("description",""),extra.get("snapshot_file",""),extra.get("thumb_file",""),extra.get("image_url",""),extra.get("text",""),extra.get("reading_minutes",0),json.dumps(sorted(set(tags))),atts,uid,now(),now()))
+            else:
+                cur=conn.execute("INSERT INTO items(type,content,tags,attachments,user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",(typ,j.get("content",""),json.dumps(sorted(set(tags))),atts,uid,now(),now()))
         conn.commit(); return jsonify(row_json(conn.execute("SELECT * FROM items WHERE id=?",(cur.lastrowid,)).fetchone())),201
     q=request.args.get("q",""); tag=request.args.get("tag",""); typ=request.args.get("type",""); status=request.args.get("status","")
     sql="SELECT * FROM items WHERE user_id=?"; args=[uid]
@@ -235,7 +243,7 @@ def item(iid):
 @login_required
 def refetch(iid):
     conn=db(); r=conn.execute("SELECT * FROM items WHERE id=? AND user_id=?",(iid,session["uid"])).fetchone()
-    if not r or r["type"]!="bookmark": return jsonify(error="not a bookmark"),400
+    if not r or not r["url"]: return jsonify(error="no url"),400
     e=fetch_snapshot(r["url"])
     conn.execute("UPDATE items SET title=?,description=?,snapshot_file=?,thumb_file=?,image_url=?,text_content=?,reading_minutes=?,updated_at=? WHERE id=?",(e.get("title") or r["title"],e.get("description",""),e.get("snapshot_file",""),e.get("thumb_file",""),e.get("image_url",""),e.get("text",""),e.get("reading_minutes",0),now(),iid)); conn.commit()
     return jsonify(row_json(conn.execute("SELECT * FROM items WHERE id=?",(iid,)).fetchone()))
@@ -279,6 +287,26 @@ def me(): u=current_user(); return jsonify(username=u["username"],is_admin=bool(
 def share_target():
     url=request.args.get("url") or request.args.get("text",""); title=request.args.get("title","")
     return redirect(f"/?share_url={requests.utils.quote(url)}&share_title={requests.utils.quote(title)}")
+
+@app.route("/api/upload",methods=["POST"])
+@login_required
+def upload():
+    f=request.files.get("file")
+    if not f or not f.filename: return jsonify(error="no file"),400
+    data=f.read()
+    if len(data)>20_000_000: return jsonify(error="file too large (max 20MB)"),413
+    ext=Path(f.filename).suffix.lower()[:10]; safe=re.sub(r"[^a-zA-Z0-9._-]","_",Path(f.filename).stem)[:60] or "file"
+    name=f"{int(time.time())}_{secrets.token_hex(4)}_{safe}{ext}"
+    (UPLOAD_DIR/name).write_bytes(data)
+    is_img=ext in (".jpg",".jpeg",".png",".gif",".webp",".svg",".bmp")
+    return jsonify(filename=name,url=f"/uploads/{name}",name=f.filename,is_image=is_img,size=len(data)),201
+@app.route("/uploads/<path:name>")
+@login_required
+def uploaded(name):
+    name=Path(name).name
+    if not (UPLOAD_DIR/name).exists(): abort(404)
+    return send_file(UPLOAD_DIR/name,max_age=86400)
+
 @app.route("/healthz")
-def health(): return jsonify(ok=True,version="2.0.0")
+def health(): return jsonify(ok=True,version="2.1.0")
 if __name__=="__main__": app.run(host="0.0.0.0",port=int(os.environ.get("PORT",8000)))

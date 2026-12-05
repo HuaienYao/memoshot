@@ -3,7 +3,8 @@
 <main><section class="composer"><div class="tabs"><button class="tab active" data-mode="note">✍️ <span data-i18n="note">笔记</span></button><button class="tab" data-mode="bookmark">🔖 <span data-i18n="bookmark">书签</span></button><span class="user-chip">{{user.username if user}}</span></div>
 <div id="urlRow" hidden><input id="urlInput" data-i18n-ph="urlPh"></div>
 <textarea id="content" rows="3" data-i18n-ph="notePh"></textarea>
-<div class="row"><span id="hint" class="muted" data-i18n="hint"></span><button id="saveBtn" class="primary" data-i18n="save">保存</button></div></section>
+<div id="attachPreview" class="attach-preview"></div>
+<div class="row"><button id="attachBtn" type="button">📎 <span data-i18n="attach">添加附件</span></button><button id="linkBtn" type="button">🔗 <span data-i18n="addLink">添加链接</span></button><input type="file" id="fileInput" multiple hidden><span id="hint" class="muted" data-i18n="hint"></span><button id="saveBtn" class="primary" data-i18n="save">保存</button></div></section>
 <nav class="filters"><button data-f="" class="active" data-i18n="all">全部</button><button data-f="note" data-i18n="note">笔记</button><button data-f="bookmark" data-i18n="bookmark">书签</button><button data-f="unread" data-i18n="unread">未读</button><button data-f="favorite" data-i18n="favorite">收藏</button><button data-f="archived" data-i18n="archived">归档</button><button id="randomBtn">🎲 <span data-i18n="review">回顾</span></button><button id="exportBtn" data-i18n="export">导出</button></nav>
 <div id="stats" class="muted"></div><div id="tags"></div><div id="list"></div></main>
 <nav class="bottombar"><a href="/">🏠 <span data-i18n="home">首页</span></a><a href="#" onclick="document.getElementById('content').focus();return false">➕ <span data-i18n="new">新建</span></a><a href="#" id="unreadLink">📚 <span data-i18n="unread">未读</span></a></nav>
