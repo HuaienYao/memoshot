@@ -30,6 +30,7 @@ services:
     ports:
       - "127.0.0.1:8025:8000"   # localhost only, for health checks; public traffic goes through Caddy
     environment:
+      - MEMOSHOT_ADMIN_USER=admin
       - MEMOSHOT_PASSWORD=CHANGE_ME_password
       - MEMOSHOT_SECRET=CHANGE_ME_long_random_string
       - TZ=Asia/Shanghai

@@ -1,10 +1,10 @@
-<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MemoShot</title><link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#111827"><link rel="icon" href="/static/icons/icon.svg"><link rel="stylesheet" href="/static/style.css"></head>
-<body><header><div class="logo">📸 MemoShot</div><input id="search" placeholder="搜索笔记、书签、快照正文…"><button id="themeBtn">🌙</button></header>
-<main><section class="composer"><div class="tabs"><button class="tab active" data-mode="note">✍️ 笔记</button><button class="tab" data-mode="bookmark">🔖 书签</button></div>
-<div id="urlRow" hidden><input id="urlInput" placeholder="粘贴链接 https://… 保存后自动抓取标题、正文和离线快照"></div>
-<textarea id="content" rows="3" placeholder="记录想法… 用 #标签 分类，支持简单 Markdown"></textarea>
-<div class="row"><span id="hint">Enter 保存笔记 · 手机可从浏览器/安卓App分享链接进来</span><button id="saveBtn">保存</button></div></section>
-<nav class="filters"><button data-f="" class="active">全部</button><button data-f="note">笔记</button><button data-f="bookmark">书签</button><button data-f="unread">未读</button><button data-f="favorite">收藏</button><button data-f="archived">归档</button><button id="randomBtn">🎲 回顾</button><button id="exportBtn">导出</button></nav>
-<div id="stats"></div><div id="tags"></div><div id="list"></div></main>
-<nav class="bottombar"><a href="/">🏠 首页</a><a href="#" onclick="document.getElementById('content').focus();return false">➕ 新建</a><a href="#" id="unreadLink">📚 未读</a></nav>
-<script src="/static/app.js"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js')</script></body></html>
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>{{site_title}}</title><link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#4f46e5"><link rel="icon" href="/static/icons/icon.svg"><link rel="stylesheet" href="/static/style.css"></head>
+<body><header class="topbar"><div class="logo">📸 {{site_title}}</div><input id="search" data-i18n-ph="search"><select id="langSel"><option value="zh-CN">简体</option><option value="zh-TW">繁體</option><option value="en">EN</option><option value="ja">日本語</option></select><button id="themeBtn" class="icon-btn">🌙</button>{% if user and user.is_admin %}<a class="top-link" href="/settings" data-i18n="settings">设置</a>{% endif %}<a class="top-link" href="/logout" data-i18n="logout">退出</a></header>
+<main><section class="composer"><div class="tabs"><button class="tab active" data-mode="note">✍️ <span data-i18n="note">笔记</span></button><button class="tab" data-mode="bookmark">🔖 <span data-i18n="bookmark">书签</span></button><span class="user-chip">{{user.username if user}}</span></div>
+<div id="urlRow" hidden><input id="urlInput" data-i18n-ph="urlPh"></div>
+<textarea id="content" rows="3" data-i18n-ph="notePh"></textarea>
+<div class="row"><span id="hint" class="muted" data-i18n="hint"></span><button id="saveBtn" class="primary" data-i18n="save">保存</button></div></section>
+<nav class="filters"><button data-f="" class="active" data-i18n="all">全部</button><button data-f="note" data-i18n="note">笔记</button><button data-f="bookmark" data-i18n="bookmark">书签</button><button data-f="unread" data-i18n="unread">未读</button><button data-f="favorite" data-i18n="favorite">收藏</button><button data-f="archived" data-i18n="archived">归档</button><button id="randomBtn">🎲 <span data-i18n="review">回顾</span></button><button id="exportBtn" data-i18n="export">导出</button></nav>
+<div id="stats" class="muted"></div><div id="tags"></div><div id="list"></div></main>
+<nav class="bottombar"><a href="/">🏠 <span data-i18n="home">首页</span></a><a href="#" onclick="document.getElementById('content').focus();return false">➕ <span data-i18n="new">新建</span></a><a href="#" id="unreadLink">📚 <span data-i18n="unread">未读</span></a></nav>
+<script src="/static/i18n.js"></script><script src="/static/app.js"></script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js')</script></body></html>

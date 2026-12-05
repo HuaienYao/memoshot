@@ -7,6 +7,7 @@ services:
     ports:
       - "8025:8000"   # 改成你想要的端口，如 80:8000 需无冲突
     environment:
+      - MEMOSHOT_ADMIN_USER=admin
       - MEMOSHOT_PASSWORD=change-me-please   # 登录密码，不设则无密码（内网慎用）
       - MEMOSHOT_SECRET=change-this-random-secret
       - TZ=Asia/Shanghai

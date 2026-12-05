@@ -1,14 +1,14 @@
 # 📸 MemoShot
 
-MemoShot 首个 Docker 自托管版本：把 Memos 的随手记和 Readeck 的稍后读合并成一个程序，数据全部在你自己的服务器上。
+MemoShot：把 Memos 的随手记和 Readeck 的稍后读合并成一个可 Docker 自托管的程序，数据全部在你自己的服务器上。
 
-The first Docker self-hosted release of MemoShot: Memos-style quick notes and Readeck-style read-it-later bookmarks in one app, with all data on your own server.
+MemoShot merges Memos-style quick notes and Readeck-style read-it-later bookmarks into one self-hosted Docker app, with all data on your own server.
 
 ## 功能 / Features
 
-- 笔记：时间流快速记录、`#标签` 自动提取、置顶/收藏/归档、全文搜索 / Notes: timeline capture, automatic `#tag` extraction, pin/favourite/archive, full-text search
-- 书签：抓取标题/摘要/正文、阅读时长、未读状态、纯正文离线快照与阅读器 / Bookmarks: fetched title/description/text, reading time, unread state, plain-text offline snapshots and reader mode
-- 手机自适应 + PWA + 安卓 WebView 源码；单密码登录（可选）/ Responsive UI + PWA + Android WebView source; optional single-password login
+- 笔记与书签共用时间流、标签和搜索 / Notes and bookmarks share one timeline, tags and search
+- 书签本地缩略图、保留样式的快照 v2、阅读器模式 / Local bookmark thumbnails, styled snapshot v2, reader mode
+- 用户名+密码登录、用户注册、系统设置、多语言（简/繁/英/日）/ Username+password login, user registration, system settings, i18n (zh-CN/zh-TW/en/ja)
 
 ## 部署 / Deployment
 
@@ -32,6 +32,10 @@ Python Flask + SQLite + BeautifulSoup + 原生 JS PWA，镜像基于 `python:3.1
 Python Flask + SQLite + BeautifulSoup + vanilla-JS PWA, image based on `python:3.12-slim`.
 
 ## 更新日志 / Changelog
+
+### v2.0.0
+- 列表缩略图（抓取 og:image 并下载到本地）；快照 v2（保留原网页结构、内联 CSS）；界面美化（卡片布局、深色模式）；用户注册与用户名+密码登录、每用户数据隔离；系统设置页（站点名、默认语言、注册开关、改密码、用户管理）；多语言（简/繁/英/日）。
+- List thumbnails (og:image downloaded locally); snapshot v2 (original page structure preserved, CSS inlined); prettier UI (card layout, dark mode); user registration and username+password login with per-user data isolation; a system settings page (site title, default language, registration toggle, password change, user management); i18n (Simplified/Traditional Chinese, English, Japanese).
 
 ### v1.0.0
 - 首个 Docker 自托管版本：Memos 式笔记（#标签、时间流）+ Readeck 式书签（抓取标题/正文、阅读时长、未读状态、纯正文离线快照）；手机自适应 + PWA + 安卓 WebView 源码；单容器 Flask + SQLite；含 NPM 与 Caddy 两种反代配置。
