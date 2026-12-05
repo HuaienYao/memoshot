@@ -4,6 +4,12 @@ MemoShot 把 Memos 的随手记和 Readeck 的稍后读合并成一个可 Docker
 
 MemoShot merges Memos-style quick notes and Readeck-style read-it-later bookmarks into one self-hosted Docker app: notes as fast as Memos, bookmarks with full text and offline snapshots like Readeck, with all data on your own server.
 
+## 灵感来源 / Inspiration
+
+MemoShot 借鉴了 **Memos** 和 **Readeck** 的设计理念：随手记的时间流与标签来自 Memos 的思路，稍后读、正文提取与离线快照来自 Readeck 的思路，并把两者合并到一个程序里。MemoShot 是独立重新实现的项目，不是 Memos 或 Readeck 的源码合并、分支或官方项目。
+
+MemoShot is inspired by **Memos** and **Readeck**: the quick-note timeline and tagging follow Memos, while read-it-later, full-text extraction and offline snapshots follow Readeck — combined into a single app. MemoShot is an independent re-implementation; it is not a source-code merge, fork, or official project of Memos or Readeck.
+
 ## 功能 / Features
 
 - **笔记（Memos 式）/ Notes (Memos-style)**：统一时间流快速记录，`#标签` 自动提取，置顶 / 收藏 / 归档，全文搜索，随机回顾 / Unified timeline, automatic `#tag` extraction, pin / favourite / archive, full-text search, random review
@@ -14,6 +20,32 @@ MemoShot merges Memos-style quick notes and Readeck-style read-it-later bookmark
 - **管理页 / Management pages**：附件管理、链接管理、全站总览（管理员），服务器状态（CPU/内存/硬盘/网络，仅管理员可见）/ Attachment manager, link manager, admin overview, and server status (CPU/memory/disk/network, admin only)
 - **多语言 / i18n**：简体中文 / 繁體中文 / English / 日本語，右上角切换 / Switchable in the top bar
 - **手机与安卓 / Mobile & Android**：响应式界面 + PWA 可安装并支持系统分享存书签；`android/` 内含 Kotlin WebView 原生壳源码 / Responsive UI + installable PWA with Web Share Target; a Kotlin WebView shell source is included in `android/`
+
+## 截图 / Screenshots
+
+主页时间流（笔记 + 书签，含置顶、标签和附件预览）/ Home timeline (notes + bookmarks, with pinning, tags and attachment previews)
+
+![MemoShot 主页 / Home](docs/screenshots/home.png)
+
+手机端主页 / Mobile home
+
+![MemoShot 手机端 / Mobile](docs/screenshots/home-mobile.png)
+
+阅读器模式 / Reader mode
+
+![MemoShot 阅读器 / Reader](docs/screenshots/reader.png)
+
+附件管理（管理员可见服务器磁盘状态）/ Attachment manager (server disk status, admin only)
+
+![MemoShot 附件管理 / Attachments](docs/screenshots/attachments.png)
+
+设置页 / Settings
+
+![MemoShot 设置 / Settings](docs/screenshots/settings.png)
+
+登录页 / Login
+
+![MemoShot 登录 / Login](docs/screenshots/login.png)
 
 ## 部署 / Deployment
 
