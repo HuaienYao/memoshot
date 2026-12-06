@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MemoShot 图标前景：白色线条相机（快照/拍照记） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- 取景器凸起 -->
+    <path
+        android:pathData="M44,40 L47.5,31 L60.5,31 L64,40"
+        android:strokeColor="#FFFFFF" android:strokeWidth="4.5"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <!-- 机身 -->
+    <path
+        android:pathData="M36,40 L72,40 A8,8 0 0 1 80,48 L80,69 A8,8 0 0 1 72,77 L36,77 A8,8 0 0 1 28,69 L28,48 A8,8 0 0 1 36,40 Z"
+        android:strokeColor="#FFFFFF" android:strokeWidth="4.5"
+        android:strokeLineJoin="round" />
+    <!-- 镜头外圈 -->
+    <path
+        android:pathData="M54,49.5 a9,9 0 1 1 -0.01,0"
+        android:strokeColor="#FFFFFF" android:strokeWidth="4" />
+    <!-- 镜头中心 -->
+    <path
+        android:pathData="M54,56 a2.5,2.5 0 1 1 -0.01,0"
+        android:fillColor="#FFFFFF" />
+    <!-- 闪光灯点 -->
+    <path
+        android:pathData="M71.5,47.5 a1.8,1.8 0 1 1 -0.01,0"
+        android:fillColor="#FFFFFF" />
+</vector>
