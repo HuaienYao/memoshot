@@ -72,6 +72,8 @@ class EditActivity : Activity() {
             root.addView(urlInput, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
             contentInput.hint = "备注（可不填）"
             root.addView(contentInput, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        } else if (mode == "edit") {
+            root.addView(contentInput, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
         } else if (mode == "note") {
             root.addView(contentInput, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
             root.addView(urlInput, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })

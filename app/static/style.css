@@ -19,4 +19,14 @@ button{cursor:pointer;border:0;border-radius:999px;padding:8px 15px;background:#
 .thumb-sm{width:64px;height:64px;object-fit:cover;border-radius:12px;flex-shrink:0}.thumb-sm.ph{display:flex;align-items:center;justify-content:center;background:#eef2ff;font-size:24px}
 .inline-form{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}.inline-form input{width:auto;flex:1;min-width:130px}
 .row-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.row-actions form{display:flex;gap:4px}
-@media(max-width:640px){.topbar{gap:6px;padding:8px;overflow-x:auto;scrollbar-width:none}.topbar .logo{font-size:12px}.top-link{display:inline!important;font-size:12px;white-space:nowrap}.topbar select{max-width:58px;padding:4px;font-size:12px}.topbar .user-chip{display:none}.topbar input#search{min-width:110px}}
+@media(max-width:640px){.topbar{gap:6px;padding:8px;overflow-x:auto;scrollbar-width:none}.topbar .logo{font-size:12px}.topbar select{max-width:58px;padding:4px;font-size:12px}.topbar .user-chip{display:none}.topbar input#search{min-width:110px}}
+
+.menu-wrap{position:relative;flex:none}
+.menu-btn{background:transparent;border:0;color:#fff;font-size:19px;padding:4px 8px;cursor:pointer}
+.menu{position:absolute;right:0;top:calc(100% + 10px);background:#fff;color:#111827;border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.35);min-width:158px;display:none;flex-direction:column;padding:6px;z-index:60}
+.menu.open{display:flex}
+.menu a{color:#111827;text-decoration:none;font-size:14.5px;padding:10px 12px;border-radius:8px;white-space:nowrap}
+.menu a:hover,.menu a:active{background:#eef2ff}
+body.dark .menu{background:#1f2937;color:#f9fafb}
+body.dark .menu a{color:#f9fafb}
+body.dark .menu a:hover,body.dark .menu a:active{background:#374151}

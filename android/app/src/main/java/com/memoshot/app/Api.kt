@@ -140,6 +140,19 @@ object Api {
         handle(open("/api/items/$id", "DELETE"))
     }
 
+    fun attachments(): JSONArray = JSONArray(handle(open("/api/attachments?scope=all", "GET")))
+
+    fun links(): JSONArray = JSONArray(handle(open("/api/links?scope=all", "GET")))
+
+    fun deleteAttachment(itemId: Int, filename: String) {
+        val c = open("/api/attachments/delete", "POST")
+        c.doOutput = true
+        c.setRequestProperty("Content-Type", "application/json")
+        val body = JSONObject().put("item_id", itemId).put("filename", filename)
+        c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        handle(c)
+    }
+
     fun refetch(id: Int): JSONObject {
         val c = open("/api/items/$id/refetch", "POST")
         c.doOutput = true

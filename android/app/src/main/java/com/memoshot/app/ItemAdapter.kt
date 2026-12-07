@@ -48,6 +48,7 @@ class ItemAdapter(
                 else -> item.optString("text_content").take(300)
             }
             h.text.text = body
+            h.text.maxLines = 3
             Ui.gone(h.text, body.isEmpty())
         } else {
             h.title.visibility = View.GONE

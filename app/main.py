@@ -325,7 +325,7 @@ def upload():
     f=request.files.get("file")
     if not f or not f.filename: return jsonify(error="no file"),400
     data=f.read()
-    if len(data)>20_000_000: return jsonify(error="file too large (max 20MB)"),413
+    if len(data)>100_000_000: return jsonify(error="file too large (max 100MB)"),413
     ext=Path(f.filename).suffix.lower()[:10]; safe=re.sub(r"[^a-zA-Z0-9._-]","_",Path(f.filename).stem)[:60] or "file"
     name=f"{int(time.time())}_{secrets.token_hex(4)}_{safe}{ext}"
     (UPLOAD_DIR/name).write_bytes(data)
@@ -376,7 +376,7 @@ def system_info():
     return jsonify(cpu_pct=_cpu_pct(),load=list(os.getloadavg()),memory=mem,
       disk={"total":du.total,"used":du.used,"free":du.free,"pct":round(100*du.used/max(1,du.total),1)},
       data_sizes={"uploads":dir_size(UPLOAD_DIR),"snapshots":dir_size(SNAP_DIR),"thumbnails":dir_size(THUMB_DIR),"db":DB.stat().st_size if DB.exists() else 0},
-      network={"rx_total":rx,"tx_total":tx,**rate},version="2.3.0")
+      network={"rx_total":rx,"tx_total":tx,**rate},version="2.3.2")
 @app.route("/api/attachments")
 @login_required
 def attachments_api():
@@ -429,5 +429,5 @@ def links_page(): return render_template("links.html")
 @admin_required
 def admin_page(): return render_template("admin.html")
 @app.route("/healthz")
-def health(): return jsonify(ok=True,version="2.3.0")
+def health(): return jsonify(ok=True,version="2.3.2")
 if __name__=="__main__": app.run(host="0.0.0.0",port=int(os.environ.get("PORT",8000)))

@@ -239,6 +239,27 @@ class MainActivity : Activity() {
         }
         header.addView(userLabel)
         header.addView(TextView(this).apply {
+            text = "⋯"; textSize = 20f; setTextColor(Ui.INK)
+            setPadding(dp(10), dp(2), dp(6), dp(2))
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setItems(arrayOf("📎 附件管理", "🔗 链接", "⚙️ 设置", "🌐 换服务器地址")) { _, which ->
+                        when (which) {
+                            0 -> startActivity(Intent(this@MainActivity, AttachmentsActivity::class.java))
+                            1 -> startActivity(Intent(this@MainActivity, LinksActivity::class.java))
+                            2 -> {
+                                val intent = Intent(this@MainActivity, WebActivity::class.java)
+                                intent.putExtra("url", Api.server + "/settings")
+                                intent.putExtra("title", "设置")
+                                startActivity(intent)
+                            }
+                            3 -> showSetup()
+                        }
+                    }
+                    .show()
+            }
+        })
+        header.addView(TextView(this).apply {
             text = "退出"; textSize = 13f; setTextColor(Ui.BRAND_DARK)
             setPadding(dp(10), dp(6), dp(10), dp(6))
             setOnClickListener {

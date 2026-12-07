@@ -10,5 +10,7 @@
         <activity android:name=".DetailActivity" android:exported="false"></activity>
         <activity android:name=".EditActivity" android:exported="false" android:windowSoftInputMode="adjustResize"></activity>
         <activity android:name=".WebActivity" android:exported="false"></activity>
+        <activity android:name=".AttachmentsActivity" android:exported="false"></activity>
+        <activity android:name=".LinksActivity" android:exported="false"></activity>
     </application>
 </manifest>
