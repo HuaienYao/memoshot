@@ -42,7 +42,7 @@ class LinksActivity : Activity() {
         })
         root.addView(header)
 
-        val recycler = RecyclerView()
+        val recycler = recyclerView()
         swipe = SwipeRefreshLayout(this).apply {
             setColorSchemeColors(Ui.BRAND)
             addView(recycler, LinearLayout.LayoutParams(-1, -1))
