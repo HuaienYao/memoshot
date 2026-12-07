@@ -1,296 +1,412 @@
 package com.memoshot.app
+
 import android.app.Activity
-import android.app.DownloadManager
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.Bundle
-import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
-import android.webkit.CookieManager
-import android.webkit.DownloadListener
-import android.webkit.URLUtil
-import android.webkit.ValueCallback
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import org.json.JSONObject
 
-// MemoShot 安卓壳 v1.1：原生启动屏、顶部加载进度、下拉刷新、文件上传/下载、
-// 断网错误页、外链跳浏览器；服务器地址在 App 内设置（首次打开填写，存 SharedPreferences）。
+// MemoShot 原生 App v2.0：原生界面直连服务器 API（不再是 WebView 套壳）
+// 流程：设置服务器 → 登录 → 原生时间流（搜索/筛选/下拉刷新）→ 详情/编辑都是原生页面
 class MainActivity : Activity() {
-    companion object {
-        val BRAND = Color.rgb(13, 148, 136)       // #0D9488
-        val BRAND_LIGHT = Color.rgb(20, 184, 166) // #14B8A6
-        val BRAND_DARK = Color.rgb(15, 118, 110)  // #0F766E
-        const val REQ_FILE = 1001
-    }
+    companion object { var needReload = false }
 
-    private var web: WebView? = null
-    private var fileCallback: ValueCallback<Array<Uri>>? = null
-    private val prefs by lazy { getSharedPreferences("memoshot", MODE_PRIVATE) }
+    private var username = ""
+    private var curType = ""
+    private var curStatus = ""
+    private var curTag = ""
+    private var curQuery = ""
+    private var adapter: ItemAdapter? = null
+    private var swipe: SwipeRefreshLayout? = null
+    private var emptyView: TextView? = null
+    private var chipRow: LinearLayout? = null
+    private var pendingShareUrl: String? = null
+    private var pendingShareTitle: String? = null
+    private val handler = Handler(Looper.getMainLooper())
 
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
-    private fun savedServer(): String = prefs.getString("server_url", "") ?: ""
-
-    private fun normalize(raw: String): String {
-        var u = raw.trim()
-        if (u.isEmpty()) return ""
-        if (!u.startsWith("http://") && !u.startsWith("https://")) u = "https://$u"
-        return u.trimEnd('/')
-    }
-
-    private fun brandGradient(): GradientDrawable =
-        GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(BRAND_LIGHT, BRAND_DARK))
-
-    private fun roundedBg(color: Int, radiusDp: Int): GradientDrawable =
-        GradientDrawable().apply { setColor(color); cornerRadius = dp(radiusDp).toFloat() }
+    private fun dp(v: Int) = Ui.dp(this, v)
+    private fun prefs() = getSharedPreferences("memoshot", MODE_PRIVATE)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = BRAND_DARK
-        val server = savedServer()
-        if (server.isEmpty()) showSetup() else showWeb(server)
+        window.statusBarColor = Ui.BRAND_DARK
+        Api.init(this)
+        captureShare()
+        when {
+            Api.server.isEmpty() -> showSetup()
+            Api.cookie.isEmpty() -> showLogin()
+            else -> { showHome(); verifySession() }
+        }
     }
 
-    // ---------- 服务器设置界面 ----------
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureShare()
+        processShare()
+    }
+
+    private fun captureShare() {
+        if (intent?.action == Intent.ACTION_SEND) {
+            val shared = intent.getStringExtra(Intent.EXTRA_TEXT) ?: ""
+            val url = Regex("https?://\\S+").find(shared)?.value ?: ""
+            if (url.isNotEmpty()) {
+                pendingShareUrl = url
+                pendingShareTitle = intent.getStringExtra(Intent.EXTRA_SUBJECT) ?: ""
+            }
+        }
+    }
+
+    private fun processShare() {
+        val url = pendingShareUrl ?: return
+        if (Api.cookie.isEmpty()) return // 登录后会自动处理
+        pendingShareUrl = null
+        val body = JSONObject().put("type", "bookmark").put("url", url)
+        Api.io({ Api.create(body) }, { item, err ->
+            if (err == null) {
+                Toast.makeText(this, "书签已保存：${item?.optString("title") ?: url}", Toast.LENGTH_LONG).show()
+                loadItems()
+            } else {
+                Toast.makeText(this, "保存失败：${err.message}", Toast.LENGTH_LONG).show()
+            }
+        })
+    }
+
+    // ---------- 设置服务器 ----------
     private fun showSetup() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            background = brandGradient()
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Ui.BRAND_LIGHT, Ui.BRAND_DARK))
             setPadding(dp(32), dp(48), dp(32), dp(32))
         }
-        val icon = ImageView(this).apply {
+        root.addView(ImageView(this).apply {
             setImageResource(R.mipmap.ic_launcher)
             layoutParams = LinearLayout.LayoutParams(dp(88), dp(88))
-        }
-        val title = TextView(this).apply {
-            text = "MemoShot"; textSize = 30f; setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER; setTypeface(typeface, android.graphics.Typeface.BOLD)
-        }
-        val sub = TextView(this).apply {
-            text = "笔记 × 稍后读\n\n首次使用请设置你的服务器地址，保存后自动记住；\n以后在主界面右下角点 ⚙ 可随时修改。\n"
+        })
+        root.addView(TextView(this).apply {
+            text = "MemoShot"; textSize = 30f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        })
+        root.addView(TextView(this).apply {
+            text = "笔记 × 稍后读\n\n首次使用请设置你的服务器地址。\n"
             textSize = 14f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-        }
+        })
         val input = EditText(this).apply {
-            setText(savedServer().ifEmpty { "https://memo.333002.xyz" })
+            setText(Api.server.ifEmpty { "https://memo.333002.xyz" })
             hint = "例如 https://memo.333002.xyz"
             setSingleLine(true)
-            setTextColor(Color.rgb(31, 41, 55)); setHintTextColor(Color.rgb(156, 163, 175))
-            background = roundedBg(Color.WHITE, 12)
+            setTextColor(Ui.INK); setHintTextColor(Color.rgb(156, 163, 175))
+            background = Ui.rounded(Color.WHITE, 12, this@MainActivity)
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
         val save = Button(this).apply {
-            text = "保存并打开"; textSize = 16f; setTextColor(BRAND_DARK)
-            background = roundedBg(Color.WHITE, 12)
+            text = "保存，下一步登录"; textSize = 16f; setTextColor(Ui.BRAND_DARK)
+            background = Ui.rounded(Color.WHITE, 12, this@MainActivity)
         }
         save.setOnClickListener {
-            val url = normalize(input.text.toString())
-            if (url.isEmpty()) {
-                Toast.makeText(this, "地址不能为空", Toast.LENGTH_SHORT).show()
-            } else {
-                prefs.edit().putString("server_url", url).apply()
-                showWeb(url)
-            }
+            var u = input.text.toString().trim()
+            if (u.isEmpty()) { Toast.makeText(this, "地址不能为空", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+            if (!u.startsWith("http://") && !u.startsWith("https://")) u = "https://$u"
+            Api.server = u.trimEnd('/')
+            Api.clearSession(this)
+            Api.saveSession(this)
+            showLogin()
         }
-        root.addView(icon)
-        root.addView(title)
-        root.addView(sub)
         root.addView(input, LinearLayout.LayoutParams(-1, -2))
-        val lp = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) }
-        root.addView(save, lp)
+        root.addView(save, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
         setContentView(root)
     }
 
-    // ---------- 主界面 ----------
-    private fun showWeb(server: String) {
-        val serverHost = Uri.parse(server).host ?: ""
-        val root = FrameLayout(this)
-
-        val wv = WebView(this)
-        web = wv
-        val swipe = SwipeRefreshLayout(this).apply {
-            setColorSchemeColors(BRAND)
-            addView(wv, FrameLayout.LayoutParams(-1, -1))
-            setOnRefreshListener { wv.reload() }
+    // ---------- 登录 ----------
+    private fun showLogin() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Ui.BRAND_LIGHT, Ui.BRAND_DARK))
+            setPadding(dp(32), dp(48), dp(32), dp(32))
         }
-        root.addView(swipe, FrameLayout.LayoutParams(-1, -1))
-        wv.setOnScrollChangeListener { _, _, scrollY, _, _ -> swipe.isEnabled = scrollY == 0 }
-
-        // 顶部加载进度条
-        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100; visibility = View.GONE
-            progressDrawable = roundedBg(BRAND, 0)
-        }
-        root.addView(progress, FrameLayout.LayoutParams(-1, dp(3)).apply { gravity = Gravity.TOP })
-
-        // 错误页（断网/服务器连不上时显示，带重试）
-        val errorBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            setBackgroundColor(Color.WHITE); visibility = View.GONE
-            setPadding(dp(32), dp(32), dp(32), dp(32))
-        }
-        val errTitle = TextView(this).apply {
-            text = "连不上服务器"; textSize = 20f; setTextColor(Color.rgb(31, 41, 55)); gravity = Gravity.CENTER
-        }
-        val errMsg = TextView(this).apply {
-            textSize = 14f; setTextColor(Color.rgb(107, 114, 128)); gravity = Gravity.CENTER
-        }
-        val retry = Button(this).apply {
-            text = "重试"; setTextColor(Color.WHITE); background = roundedBg(BRAND, 10)
-        }
-        retry.setOnClickListener { errorBox.visibility = View.GONE; wv.reload() }
-        errorBox.addView(errTitle); errorBox.addView(errMsg)
-        errorBox.addView(retry, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(16) })
-        root.addView(errorBox, FrameLayout.LayoutParams(-1, -1))
-
-        // 启动屏（页面加载完成前盖住白屏，加载完淡出）
-        val splash = FrameLayout(this).apply { background = brandGradient() }
-        val splashInner = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-        }
-        splashInner.addView(ImageView(this).apply {
+        root.addView(ImageView(this).apply {
             setImageResource(R.mipmap.ic_launcher)
-            layoutParams = LinearLayout.LayoutParams(dp(96), dp(96))
+            layoutParams = LinearLayout.LayoutParams(dp(80), dp(80))
         })
-        splashInner.addView(TextView(this).apply {
-            text = "MemoShot"; textSize = 28f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+        root.addView(TextView(this).apply {
+            text = "登录 MemoShot"; textSize = 24f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         })
-        splashInner.addView(TextView(this).apply {
-            text = "笔记 × 稍后读"; textSize = 14f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+        root.addView(TextView(this).apply {
+            text = "${Api.server}\n"
+            textSize = 13f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
         })
-        splashInner.addView(ProgressBar(this).apply {
-            indeterminateDrawable?.setTint(Color.WHITE)
-        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(24) })
-        splash.addView(splashInner, FrameLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER })
-        root.addView(splash, FrameLayout.LayoutParams(-1, -1))
-
-        // 右下角悬浮设置按钮
-        val fab = TextView(this).apply {
-            text = "⚙"; textSize = 20f; gravity = Gravity.CENTER
-            setTextColor(BRAND_DARK); background = roundedBg(Color.WHITE, 28)
-            elevation = dp(6).toFloat()
+        fun field(hint: String, pass: Boolean): EditText = EditText(this).apply {
+            this.hint = hint
+            setSingleLine(true)
+            if (pass) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setTextColor(Ui.INK); setHintTextColor(Color.rgb(156, 163, 175))
+            background = Ui.rounded(Color.WHITE, 12, this@MainActivity)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        val userInput = field("用户名", false)
+        val passInput = field("密码", true)
+        val loginBtn = Button(this).apply {
+            text = "登录"; textSize = 16f; setTextColor(Ui.BRAND_DARK)
+            background = Ui.rounded(Color.WHITE, 12, this@MainActivity)
+        }
+        val busy = ProgressBar(this).apply {
+            indeterminateDrawable?.setTint(Color.WHITE); visibility = View.GONE
+        }
+        loginBtn.setOnClickListener {
+            val u = userInput.text.toString().trim()
+            val p = passInput.text.toString()
+            if (u.isEmpty() || p.isEmpty()) { Toast.makeText(this, "用户名和密码都要填", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+            busy.visibility = View.VISIBLE
+            loginBtn.isEnabled = false
+            Api.io({ Api.login(Api.server, u, p) }, { me, err ->
+                busy.visibility = View.GONE
+                loginBtn.isEnabled = true
+                if (err == null && me != null) {
+                    Api.saveSession(this)
+                    username = me.optString("username")
+                    Toast.makeText(this, "欢迎回来，$username", Toast.LENGTH_SHORT).show()
+                    showHome()
+                    processShare()
+                } else {
+                    val msg = if (err is Api.HttpError && err.code == 401) "用户名或密码错误" else "登录失败：${err?.message}"
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                }
+            })
+        }
+        val changeServer = TextView(this).apply {
+            text = "换个服务器地址"; textSize = 13f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setPadding(0, dp(14), 0, 0)
             setOnClickListener { showSetup() }
         }
-        root.addView(fab, FrameLayout.LayoutParams(dp(52), dp(52)).apply {
-            gravity = Gravity.BOTTOM or Gravity.END; setMargins(0, 0, dp(16), dp(16))
+        root.addView(userInput, LinearLayout.LayoutParams(-1, -2))
+        root.addView(passInput, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        root.addView(loginBtn, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+        root.addView(busy, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
+        root.addView(changeServer)
+        setContentView(root)
+    }
+
+    // ---------- 主界面（原生时间流） ----------
+    private fun showHome() {
+        val root = FrameLayout(this)
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Ui.PAGE_BG)
+        }
+
+        // 顶栏
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.WHITE)
+            setPadding(dp(16), dp(12), dp(8), dp(12))
+        }
+        header.addView(ImageView(this).apply {
+            setImageResource(R.mipmap.ic_launcher)
+            layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
+        })
+        header.addView(TextView(this).apply {
+            text = " MemoShot"; textSize = 19f; setTextColor(Ui.INK)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        })
+        header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val userLabel = TextView(this).apply {
+            text = if (username.isEmpty()) "" else "👤 $username"
+            textSize = 13f; setTextColor(Ui.SUB)
+        }
+        header.addView(userLabel)
+        header.addView(TextView(this).apply {
+            text = "退出"; textSize = 13f; setTextColor(Ui.BRAND_DARK)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setOnClickListener {
+                Api.clearSession(this@MainActivity)
+                username = ""
+                Toast.makeText(this@MainActivity, "已退出登录", Toast.LENGTH_SHORT).show()
+                showLogin()
+            }
+        })
+        page.addView(header)
+
+        // 搜索框
+        val search = EditText(this).apply {
+            hint = "🔍 搜索笔记、书签…"
+            setSingleLine(true)
+            textSize = 14f
+            setTextColor(Ui.INK); setHintTextColor(Color.rgb(156, 163, 175))
+            background = Ui.rounded(Color.WHITE, 10, this@MainActivity).apply { setStroke(dp(1), Ui.LINE) }
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+        }
+        page.addView(search, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(dp(10), dp(10), dp(10), 0)
+        })
+        search.addTextChangedListener(object : TextWatcher {
+            override fun afterTextChanged(s: Editable?) {
+                handler.removeCallbacksAndMessages("search")
+                handler.postAtTime({
+                    curQuery = s?.toString()?.trim() ?: ""
+                    loadItems()
+                }, "search", android.os.SystemClock.uptimeMillis() + 400)
+            }
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        })
+
+        // 筛选 chips
+        chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val chipScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(chipRow)
+            setPadding(dp(10), dp(10), dp(10), dp(4))
+        }
+        page.addView(chipScroll)
+        renderChips()
+
+        // 列表
+        val recycler = RecyclerView(this).apply {
+            layoutManager = LinearLayoutManager(this@MainActivity)
+            setPadding(0, dp(4), 0, dp(76))
+            clipToPadding = false
+        }
+        adapter = ItemAdapter(
+            onClick = { item ->
+                val intent = Intent(this, DetailActivity::class.java)
+                intent.putExtra("item", item.toString())
+                startActivity(intent)
+            },
+            onTag = { tag ->
+                curTag = tag
+                renderChips()
+                loadItems()
+                Toast.makeText(this, "标签 #$tag", Toast.LENGTH_SHORT).show()
+            }
+        )
+        recycler.adapter = adapter
+        swipe = SwipeRefreshLayout(this).apply {
+            setColorSchemeColors(Ui.BRAND)
+            addView(recycler, FrameLayout.LayoutParams(-1, -1))
+            setOnRefreshListener { loadItems() }
+        }
+        page.addView(swipe, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        emptyView = TextView(this).apply {
+            text = "这里还空空的\n点右下角 + 记第一条吧"
+            textSize = 15f; setTextColor(Ui.SUB); gravity = Gravity.CENTER
+            visibility = View.GONE
+        }
+        root.addView(page, FrameLayout.LayoutParams(-1, -1))
+        root.addView(emptyView, FrameLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER })
+
+        // 新建 FAB
+        val fab = TextView(this).apply {
+            text = "+"; textSize = 28f; gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = Ui.rounded(Ui.BRAND, 28, this@MainActivity)
+            elevation = dp(6).toFloat()
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setItems(arrayOf("📝 写笔记", "🔖 存书签（粘贴网址）")) { _, which ->
+                        val intent = Intent(this@MainActivity, EditActivity::class.java)
+                        intent.putExtra("mode", if (which == 0) "note" else "bookmark")
+                        startActivity(intent)
+                    }
+                    .show()
+            }
+        }
+        root.addView(fab, FrameLayout.LayoutParams(dp(56), dp(56)).apply {
+            gravity = Gravity.BOTTOM or Gravity.END
+            setMargins(0, 0, dp(18), dp(18))
         })
 
         setContentView(root)
+        loadItems()
+        if (username.isEmpty()) {
+            Api.io({ Api.me() }, { me, _ -> if (me != null) { username = me.optString("username"); userLabel.text = "👤 $username" } })
+        }
+    }
 
-        // WebView 配置
-        val cm = CookieManager.getInstance()
-        cm.setAcceptCookie(true)
-        cm.setAcceptThirdPartyCookies(wv, true)
-        wv.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            setSupportZoom(false)
-            mediaPlaybackRequiresUserGesture = false
-            userAgentString = "$userAgentString MemoShotApp/1.1"
+    private data class Filter(val label: String, val type: String, val status: String)
+
+    private fun renderChips() {
+        val row = chipRow ?: return
+        row.removeAllViews()
+        val filters = listOf(
+            Filter("全部", "", ""),
+            Filter("笔记", "note", ""),
+            Filter("书签", "bookmark", ""),
+            Filter("未读", "", "unread"),
+            Filter("收藏", "", "favorite"),
+            Filter("归档", "", "archived")
+        )
+        for (f in filters) {
+            val selected = curTag.isEmpty() && curType == f.type && curStatus == f.status
+            val chip = Ui.chip(this, f.label, selected)
+            chip.setOnClickListener {
+                curType = f.type; curStatus = f.status; curTag = ""
+                renderChips(); loadItems()
+            }
+            row.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
         }
-        wv.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                val u = request.url
-                if ((u.scheme == "http" || u.scheme == "https") && u.host != serverHost) {
-                    // 外部链接交给系统浏览器，App 内只留自己的站
-                    try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (e: Exception) {}
-                    return true
-                }
-                return false
-            }
-            override fun onPageFinished(view: WebView, url: String) {
-                swipe.isRefreshing = false
-                cm.flush()
-                if (splash.parent != null) {
-                    splash.animate().alpha(0f).setDuration(250).withEndAction { root.removeView(splash) }.start()
-                }
-            }
-            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) {
-                    errMsg.text = "\n${error.description}\n请检查网络，或确认服务器地址是否正确。\n"
-                    errorBox.visibility = View.VISIBLE
-                    if (splash.parent != null) root.removeView(splash)
-                }
-            }
+        if (curTag.isNotEmpty()) {
+            val chip = Ui.chip(this, "#$curTag ✕", true)
+            chip.setOnClickListener { curTag = ""; renderChips(); loadItems() }
+            row.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
         }
-        wv.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView, newProgress: Int) {
-                progress.progress = newProgress
-                progress.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
-            }
-            override fun onShowFileChooser(
-                webView: WebView, callback: ValueCallback<Array<Uri>>,
-                params: FileChooserParams
-            ): Boolean {
-                fileCallback?.onReceiveValue(null)
-                fileCallback = callback
-                val intent = try { params.createIntent() } catch (e: Exception) {
-                    Intent(Intent.ACTION_GET_CONTENT).apply { type = "*/*"; addCategory(Intent.CATEGORY_OPENABLE) }
+    }
+
+    private fun loadItems() {
+        val ad = adapter ?: return
+        swipe?.isRefreshing = true
+        Api.io({ Api.items(q = curQuery, type = curType, status = curStatus, tag = curTag) }, { arr, err ->
+            swipe?.isRefreshing = false
+            when {
+                err is Api.SessionExpired -> {
+                    Toast.makeText(this, "登录已过期，请重新登录", Toast.LENGTH_SHORT).show()
+                    showLogin()
                 }
-                try { startActivityForResult(intent, REQ_FILE) } catch (e: Exception) {
-                    fileCallback = null; return false
+                err != null -> Toast.makeText(this, "加载失败：${err.message}", Toast.LENGTH_LONG).show()
+                arr != null -> {
+                    ad.submit(arr)
+                    emptyView?.visibility = if (arr.length() == 0) View.VISIBLE else View.GONE
                 }
-                return true
-            }
-        }
-        // 下载走系统下载管理器（带登录 Cookie，存到系统下载目录并通知）
-        wv.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
-            try {
-                val req = DownloadManager.Request(Uri.parse(url))
-                val cookie = cm.getCookie(url)
-                if (!cookie.isNullOrEmpty()) req.addRequestHeader("Cookie", cookie)
-                req.addRequestHeader("User-Agent", userAgent)
-                req.setMimeType(mimetype)
-                req.setTitle(URLUtil.guessFileName(url, contentDisposition, mimetype))
-                req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                req.setDestinationInExternalPublicDir(
-                    Environment.DIRECTORY_DOWNLOADS, URLUtil.guessFileName(url, contentDisposition, mimetype)
-                )
-                (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
-                Toast.makeText(this, "开始下载…", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e2: Exception) {}
             }
         })
-
-        val url = when (intent?.action) {
-            Intent.ACTION_SEND -> {
-                val shared = intent.getStringExtra(Intent.EXTRA_TEXT) ?: ""
-                val m = Regex("https?://\\S+").find(shared)?.value ?: shared
-                server + "/share-target?url=" + Uri.encode(m) + "&title=" + Uri.encode(intent.getStringExtra(Intent.EXTRA_SUBJECT) ?: "")
-            }
-            Intent.ACTION_VIEW -> intent.dataString ?: server
-            else -> server
-        }
-        wv.loadUrl(url)
     }
 
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_FILE) {
-            val cb = fileCallback ?: return
-            cb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
-            fileCallback = null
-        }
+    private fun verifySession() {
+        Api.io({ Api.me() }, { me, err ->
+            if (err is Api.SessionExpired) showLogin()
+            else if (me != null) username = me.optString("username")
+        })
     }
 
-    override fun onBackPressed() {
-        val wv = web
-        if (wv != null && wv.canGoBack()) wv.goBack() else super.onBackPressed()
+    override fun onResume() {
+        super.onResume()
+        if (needReload) {
+            needReload = false
+            if (adapter != null) loadItems()
+        }
     }
 }

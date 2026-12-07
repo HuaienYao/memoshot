@@ -1,24 +1,18 @@
-# MemoShot 安卓 App
+# MemoShot 安卓 App（原生版 v2.0）
 
-两种用法，任选其一：
+原生 Kotlin App，直连 MemoShot 服务器的 API——不是网页套壳：
+原生登录、原生时间流列表（卡片、缩略图、标签）、原生详情页和编辑页、
+搜索与筛选（全部/笔记/书签/未读/收藏/归档）、下拉刷新、分享到 MemoShot 存书签。
 
-## 方式一：PWA 安装（推荐，免打包）
-手机浏览器打开你的 MemoShot 地址，浏览器菜单 →「添加到主屏幕 / 安装应用」。图标、离线缓存、系统分享菜单（分享链接 → MemoShot）都走 PWA 的 share_target，不用装 APK。
+只有文章的「阅读器 / 离线快照」两个页面用内置小浏览器打开（文章 HTML 排版需要），其余全是原生界面。
 
-## 方式二：原生 APK（本目录源码）
-一个极简 Kotlin WebView 壳：
-- 打开就是你的 MemoShot，支持系统「分享 → MemoShot」直接存书签（AndroidManifest 已注册 SEND intent）
-- 支持返回键回退
+## 使用
+1. 首次打开先填服务器地址（默认 `https://memo.333002.xyz`），再用你的 MemoShot 账号登录。
+2. 登录状态保存在手机上，下次打开直接进时间流；顶栏可退出登录、换服务器。
+3. 右下角 **+** 写笔记 / 存书签；点卡片进详情：标已读、收藏、置顶、归档、删除、重新抓取都在详情页。
+4. 在浏览器里「分享 → MemoShot」可直接把当前网页存为书签。
 
-**服务器地址不用改代码**：首次打开 App 会显示设置界面，填入你的 MemoShot 地址（默认已填 https://memo.333002.xyz，可改成自己的）保存即可，App 会记住；以后想换地址，点页面右上角的 ⚙ 按钮重新设置。
-
-## 打包 APK
-
-### GitHub Actions（推荐，不用装 Android Studio）
-仓库带了 `.github/workflows/build-apk.yml`：
-- 在 GitHub 仓库页 → **Actions** → **Build APK** → **Run workflow**，跑完在该次运行页面底部 **Artifacts** 里下载 `memoshot-apk`（就是 app-debug.apk）
-- 推送代码到 main 分支（android/ 有改动时）也会自动打包
-- 推送 `v*` 标签时，APK 会自动附加到对应的 Release 里
-
-### 本地 Android Studio
-用 Android Studio 打开 `android/` 目录 → Build → Build APK(s)，APK 在 `app/build/outputs/apk/debug/`。debug 版自用可直接安装，不需要签名。
+## 自己打包（GitHub Actions）
+仓库已带 `.github/workflows/build-apk.yml`：推送到 main 或手动 Run workflow 都会打包，
+产物在 Actions 运行页的 Artifacts 里（`memoshot-apk`），解压即 `app-debug.apk`。
+本地打包则：Android Studio 打开 `android/` 目录直接运行/构建即可。
