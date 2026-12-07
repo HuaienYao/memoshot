@@ -75,7 +75,7 @@ class DetailActivity : Activity() {
                 text = item.optString("title").ifEmpty { item.optString("url") }
                 textSize = 20f; setTextColor(Ui.INK)
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
-                lineSpacingMultiplier = 1.2f
+                setLineSpacing(0f, 1.2f)
             })
             val mins = item.optInt("reading_minutes")
             body.addView(TextView(this).apply {
@@ -95,14 +95,14 @@ class DetailActivity : Activity() {
             if (desc.isNotEmpty()) {
                 body.addView(sectionTitle("摘要"))
                 body.addView(TextView(this).apply {
-                    text = desc; textSize = 15f; setTextColor(Color.rgb(55, 65, 81)); lineSpacingMultiplier = 1.4f
+                    text = desc; textSize = 15f; setTextColor(Color.rgb(55, 65, 81)); setLineSpacing(0f, 1.4f)
                 })
             }
             val note = item.optString("content")
             if (note.isNotEmpty()) {
                 body.addView(sectionTitle("我的备注"))
                 body.addView(TextView(this).apply {
-                    text = note; textSize = 15f; setTextColor(Color.rgb(55, 65, 81)); lineSpacingMultiplier = 1.4f
+                    text = note; textSize = 15f; setTextColor(Color.rgb(55, 65, 81)); setLineSpacing(0f, 1.4f)
                 })
             }
             val text = item.optString("text_content")
@@ -110,7 +110,7 @@ class DetailActivity : Activity() {
                 body.addView(sectionTitle("正文"))
                 val card = TextView(this).apply {
                     this.text = text; textSize = 15f; setTextColor(Color.rgb(55, 65, 81))
-                    lineSpacingMultiplier = 1.5f
+                    setLineSpacing(0f, 1.5f)
                     background = Ui.rounded(Color.WHITE, 10, this@DetailActivity)
                     setPadding(dp(14), dp(12), dp(14), dp(12))
                 }
@@ -119,7 +119,7 @@ class DetailActivity : Activity() {
         } else {
             body.addView(TextView(this).apply {
                 text = item.optString("content")
-                textSize = 17f; setTextColor(Ui.INK); lineSpacingMultiplier = 1.45f
+                textSize = 17f; setTextColor(Ui.INK); setLineSpacing(0f, 1.45f)
             })
             body.addView(TextView(this).apply {
                 text = Ui.fmtTime(item.optString("created_at"))
