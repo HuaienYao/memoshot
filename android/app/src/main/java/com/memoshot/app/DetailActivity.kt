@@ -91,6 +91,11 @@ class DetailActivity : Activity() {
                 }
                 body.addView(img, LinearLayout.LayoutParams(-1, dp(190)).apply { topMargin = dp(12) })
                 Api.loadBitmap("/thumb/$id") { bmp -> if (bmp != null) img.setImageBitmap(bmp) }
+                img.setOnClickListener {
+                    val intent = Intent(this@DetailActivity, ImageViewerActivity::class.java)
+                    intent.putExtra("path", "/thumb/$id")
+                    startActivity(intent)
+                }
             }
             val desc = item.optString("description")
             if (desc.isNotEmpty()) {
@@ -165,6 +170,11 @@ class DetailActivity : Activity() {
                     body.addView(img, LinearLayout.LayoutParams(-1, dp(200)).apply { bottomMargin = dp(8) })
                     val path = a.optString("url")
                     Api.loadBitmap(path) { bmp -> if (bmp != null) img.setImageBitmap(bmp) }
+                    img.setOnClickListener {
+                        val intent = Intent(this@DetailActivity, ImageViewerActivity::class.java)
+                        intent.putExtra("path", path)
+                        startActivity(intent)
+                    }
                 } else {
                     body.addView(TextView(this).apply {
                         val kb = a.optLong("size") / 1024

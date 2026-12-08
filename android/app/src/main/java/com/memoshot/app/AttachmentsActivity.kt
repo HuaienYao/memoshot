@@ -3,6 +3,7 @@ package com.memoshot.app
 import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.Color
+import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
@@ -85,6 +86,11 @@ class AttachmentsActivity : Activity() {
             card.addView(img, LinearLayout.LayoutParams(-1, dp(170)).apply { bottomMargin = dp(8) })
             val path = a.optString("url")
             Api.loadBitmap(path) { bmp -> if (bmp != null) img.setImageBitmap(bmp) }
+            img.setOnClickListener {
+                val intent = Intent(this@AttachmentsActivity, ImageViewerActivity::class.java)
+                intent.putExtra("path", path)
+                startActivity(intent)
+            }
         }
         card.addView(TextView(this).apply {
             text = a.optString("name").ifEmpty { a.optString("filename") }
