@@ -26,6 +26,7 @@ class DetailActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Ui.init(this)
         window.statusBarColor = Ui.BRAND_DARK
         item = JSONObject(intent.getStringExtra("item") ?: "{}")
         id = item.optInt("id")
@@ -48,7 +49,7 @@ class DetailActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(Ui.CARD)
             setPadding(dp(8), dp(10), dp(16), dp(10))
         }
         header.addView(TextView(this).apply {
@@ -111,7 +112,7 @@ class DetailActivity : Activity() {
                 val card = TextView(this).apply {
                     this.text = text; textSize = 15f; setTextColor(Color.rgb(55, 65, 81))
                     setLineSpacing(0f, 1.5f)
-                    background = Ui.rounded(Color.WHITE, 10, this@DetailActivity)
+                    background = Ui.rounded(Ui.CARD, 10, this@DetailActivity)
                     setPadding(dp(14), dp(12), dp(14), dp(12))
                 }
                 body.addView(card)
@@ -182,7 +183,7 @@ class DetailActivity : Activity() {
         fun actionBtn(label: String, block: () -> Unit) {
             val b = Button(this).apply {
                 text = label; textSize = 15f; setTextColor(Ui.INK)
-                background = Ui.rounded(Color.WHITE, 10, this@DetailActivity).apply { setStroke(dp(1), Ui.LINE) }
+                background = Ui.rounded(Ui.CARD, 10, this@DetailActivity).apply { setStroke(dp(1), Ui.LINE) }
                 setOnClickListener { block() }
             }
             actions.addView(b, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })

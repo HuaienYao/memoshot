@@ -49,6 +49,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Ui.init(this)
         window.statusBarColor = Ui.BRAND_DARK
         Api.init(this)
         captureShare()
@@ -221,7 +222,7 @@ class MainActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(Ui.CARD)
             setPadding(dp(16), dp(12), dp(8), dp(12))
         }
         header.addView(ImageView(this).apply {
@@ -277,7 +278,7 @@ class MainActivity : Activity() {
             setSingleLine(true)
             textSize = 14f
             setTextColor(Ui.INK); setHintTextColor(Color.rgb(156, 163, 175))
-            background = Ui.rounded(Color.WHITE, 10, this@MainActivity).apply { setStroke(dp(1), Ui.LINE) }
+            background = Ui.rounded(Ui.CARD, 10, this@MainActivity).apply { setStroke(dp(1), Ui.LINE) }
             setPadding(dp(14), dp(10), dp(14), dp(10))
         }
         page.addView(search, LinearLayout.LayoutParams(-1, -2).apply {
@@ -358,8 +359,81 @@ class MainActivity : Activity() {
         }
         root.addView(fab, FrameLayout.LayoutParams(dp(56), dp(56)).apply {
             gravity = Gravity.BOTTOM or Gravity.END
-            setMargins(0, 0, dp(18), dp(18))
+            setMargins(0, 0, dp(18), dp(84))
         })
+
+        // 我的面板（底部导航切换）
+        val mePanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+        }
+        fun meEntry(label: String, action: () -> Unit) {
+            val tv = TextView(this).apply {
+                text = label; textSize = 15f; setTextColor(Ui.INK)
+                setPadding(dp(16), dp(15), dp(16), dp(15))
+                background = Ui.rounded(Ui.CARD, 12, this@MainActivity).apply { setStroke(dp(1), Ui.LINE) }
+                setOnClickListener { action() }
+            }
+            mePanel.addView(tv, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        }
+        meEntry("📎  附件管理") { startActivity(Intent(this, AttachmentsActivity::class.java)) }
+        meEntry("🔗  链接") { startActivity(Intent(this, LinksActivity::class.java)) }
+        meEntry("⚙️  设置") {
+            val intent = Intent(this, WebActivity::class.java)
+            intent.putExtra("url", Api.server + "/settings")
+            intent.putExtra("title", "设置")
+            startActivity(intent)
+        }
+        meEntry("🌐  换服务器地址") { showSetup() }
+        meEntry("🚪  退出登录") {
+            Api.clearSession(this)
+            username = ""
+            Toast.makeText(this, "已退出登录", Toast.LENGTH_SHORT).show()
+            showLogin()
+        }
+        page.addView(mePanel, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        // 底部导航
+        val tabLabels = listOf("🏠 首页", "🔖 书签", "📬 未读", "👤 我的")
+        val tabViews = mutableListOf<TextView>()
+        val bottomBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Ui.CARD)
+            setPadding(dp(6), dp(8), dp(6), dp(12))
+        }
+        fun selectTab(idx: Int) {
+            tabViews.forEachIndexed { i, tv ->
+                tv.setTextColor(if (i == idx) Ui.BRAND_DARK else Ui.SUB)
+                tv.setTypeface(tv.typeface, if (i == idx) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            }
+            val me = idx == 3
+            mePanel.visibility = if (me) View.VISIBLE else View.GONE
+            swipe?.visibility = if (me) View.GONE else View.VISIBLE
+            chipScroll.visibility = if (me) View.GONE else View.VISIBLE
+            search.visibility = if (me) View.GONE else View.VISIBLE
+            if (!me) {
+                when (idx) {
+                    0 -> { curType = ""; curStatus = "" }
+                    1 -> { curType = "bookmark"; curStatus = "" }
+                    2 -> { curType = ""; curStatus = "unread" }
+                }
+                curTag = ""
+                renderChips(); loadItems()
+            }
+        }
+        tabLabels.forEachIndexed { i, label ->
+            val tv = TextView(this).apply {
+                text = label; textSize = 12.5f; gravity = Gravity.CENTER
+                setTextColor(if (i == 0) Ui.BRAND_DARK else Ui.SUB)
+                if (i == 0) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setPadding(dp(4), dp(6), dp(4), dp(6))
+                setOnClickListener { selectTab(i) }
+            }
+            tabViews.add(tv)
+            bottomBar.addView(tv, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        page.addView(bottomBar)
 
         setContentView(root)
         loadItems()
@@ -399,6 +473,7 @@ class MainActivity : Activity() {
 
     private fun loadItems() {
         val ad = adapter ?: return
+        if (!ad.hasData) { ad.loading = true; ad.notifyDataSetChanged() }
         swipe?.isRefreshing = true
         Api.io({ Api.items(q = curQuery, type = curType, status = curStatus, tag = curTag) }, { arr, err ->
             swipe?.isRefreshing = false

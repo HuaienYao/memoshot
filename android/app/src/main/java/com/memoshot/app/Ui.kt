@@ -14,10 +14,30 @@ object Ui {
     val BRAND = Color.rgb(13, 148, 136)
     val BRAND_LIGHT = Color.rgb(20, 184, 166)
     val BRAND_DARK = Color.rgb(15, 118, 110)
-    val INK = Color.rgb(31, 41, 55)
-    val SUB = Color.rgb(107, 114, 128)
-    val PAGE_BG = Color.rgb(243, 244, 246)
-    val LINE = Color.rgb(229, 231, 235)
+    var INK = Color.rgb(31, 41, 55)
+    var BODY = Color.rgb(55, 65, 81)
+    var SUB = Color.rgb(107, 114, 128)
+    var PAGE_BG = Color.rgb(243, 244, 246)
+    var LINE = Color.rgb(229, 231, 235)
+    var CARD = Color.WHITE
+    var CHIP_BG = Color.WHITE
+    var TAG_BG = Color.rgb(204, 251, 241)
+    var dark = false
+
+    fun init(ctx: Context) {
+        val night = (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        dark = night
+        if (night) {
+            INK = Color.rgb(229, 231, 235)
+            BODY = Color.rgb(209, 213, 219)
+            SUB = Color.rgb(156, 163, 175)
+            PAGE_BG = Color.rgb(17, 24, 39)
+            LINE = Color.rgb(55, 65, 81)
+            CARD = Color.rgb(31, 41, 55)
+            CHIP_BG = Color.rgb(31, 41, 55)
+            TAG_BG = Color.rgb(17, 60, 56)
+        }
+    }
 
     fun dp(ctx: Context, v: Int): Int = (v * ctx.resources.displayMetrics.density).toInt()
 
@@ -34,7 +54,7 @@ object Ui {
             t.background = rounded(BRAND, 16, ctx)
         } else {
             t.setTextColor(INK)
-            t.background = rounded(Color.WHITE, 16, ctx).apply {
+            t.background = rounded(CHIP_BG, 16, ctx).apply {
                 setStroke(dp(ctx, 1), LINE)
             }
         }
@@ -45,9 +65,9 @@ object Ui {
         val t = TextView(ctx)
         t.text = "#$text"
         t.textSize = 11f
-        t.setTextColor(BRAND_DARK)
+        t.setTextColor(if (dark) BRAND_LIGHT else BRAND_DARK)
         t.setPadding(dp(ctx, 8), dp(ctx, 3), dp(ctx, 8), dp(ctx, 3))
-        t.background = rounded(Color.rgb(204, 251, 241), 10, ctx)
+        t.background = rounded(TAG_BG, 10, ctx)
         return t
     }
 

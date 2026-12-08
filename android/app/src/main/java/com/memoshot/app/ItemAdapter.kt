@@ -17,20 +17,31 @@ class ItemAdapter(
 ) : RecyclerView.Adapter<ItemAdapter.Holder>() {
 
     private var data = JSONArray()
+    var loading = false
+    var hasData = false
 
     fun submit(arr: JSONArray) {
         data = arr
+        hasData = true
+        loading = false
         notifyDataSetChanged()
     }
 
-    override fun getItemCount(): Int = data.length()
+    override fun getItemCount(): Int = if (loading && !hasData) 5 else data.length()
+
+    override fun getItemViewType(position: Int): Int = if (loading && !hasData) 1 else 0
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
-        val v = LayoutInflater.from(parent.context).inflate(R.layout.item_row, parent, false)
+        val layout = if (viewType == 1) R.layout.skeleton_row else R.layout.item_row
+        val v = LayoutInflater.from(parent.context).inflate(layout, parent, false)
         return Holder(v)
     }
 
     override fun onBindViewHolder(h: Holder, position: Int) {
+        if (loading && !hasData) return
+        h.title.setTextColor(Ui.INK)
+        h.text.setTextColor(Ui.BODY)
+        h.meta.setTextColor(Ui.SUB)
         val item = data.optJSONObject(position) ?: return
         val ctx = h.itemView.context
         val isBookmark = item.optString("type") == "bookmark"

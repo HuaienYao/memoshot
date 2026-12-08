@@ -21,6 +21,7 @@ class LinksActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Ui.init(this)
         window.statusBarColor = Ui.BRAND_DARK
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -29,7 +30,7 @@ class LinksActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(Ui.CARD)
             setPadding(dp(8), dp(10), dp(16), dp(10))
         }
         header.addView(TextView(this).apply {

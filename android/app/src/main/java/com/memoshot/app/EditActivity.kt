@@ -28,6 +28,7 @@ class EditActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Ui.init(this)
         window.statusBarColor = Ui.BRAND_DARK
         mode = intent.getStringExtra("mode") ?: "note"
         editId = intent.getIntExtra("id", 0)
@@ -37,7 +38,7 @@ class EditActivity : Activity() {
     private fun field(hint: String, multi: Boolean, minLines: Int): EditText = EditText(this).apply {
         this.hint = hint
         setTextColor(Ui.INK); setHintTextColor(Color.rgb(156, 163, 175))
-        background = Ui.rounded(Color.WHITE, 10, this@EditActivity).apply { setStroke(dp(1), Ui.LINE) }
+        background = Ui.rounded(Ui.CARD, 10, this@EditActivity).apply { setStroke(dp(1), Ui.LINE) }
         setPadding(dp(14), dp(12), dp(14), dp(12))
         textSize = 15f
         if (multi) {
@@ -80,7 +81,7 @@ class EditActivity : Activity() {
             urlInput.hint = "附带链接（可不填，填了会自动抓标题和快照）"
             val attachBtn = Button(this).apply {
                 text = "📎 添加附件（图片/文件）"; textSize = 14f; setTextColor(Ui.INK)
-                background = Ui.rounded(Color.WHITE, 10, this@EditActivity).apply { setStroke(dp(1), Ui.LINE) }
+                background = Ui.rounded(Ui.CARD, 10, this@EditActivity).apply { setStroke(dp(1), Ui.LINE) }
                 setOnClickListener {
                     val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                         type = "*/*"; addCategory(Intent.CATEGORY_OPENABLE)

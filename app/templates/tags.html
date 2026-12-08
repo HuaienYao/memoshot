@@ -1,0 +1,34 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>标签管理 · MemoShot</title><link rel="stylesheet" href="/static/style.css"></head>
+<body><main>
+<p><a href="/">← 返回首页</a></p>
+<h2>🏷 标签管理</h2>
+<p class="muted">重命名会同步修改所有带这个标签的记录；改成已有的标签名就是合并。</p>
+<div id="list"><p class="muted">加载中…</p></div>
+</main>
+<script>
+function esc(s){return (s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function load(){
+  const st=await (await fetch('/api/stats')).json();
+  const tags=Object.entries(st.tags||{}).sort((a,b)=>b[1]-a[1]);
+  const el=document.getElementById('list');
+  if(!tags.length){el.innerHTML='<p class="muted">还没有标签。在笔记里写 #标签 就会自动生成。</p>';return}
+  el.innerHTML=tags.map(([name,n])=>`<div class="card"><div class="main" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+    <span class="tag" style="font-size:14px">#${esc(name)}</span><span class="muted">${n} 条</span>
+    <span style="margin-left:auto" class="actions">
+      <button onclick="renameTag('${esc(name)}')">✏️ 重命名/合并</button>
+      <button class="danger" onclick="delTag('${esc(name)}')">删除标签</button>
+    </span></div></div>`).join('');
+}
+async function renameTag(old){
+  const nw=prompt('把标签 #'+old+' 改名为（填已有标签名 = 合并）：','');
+  if(!nw||!nw.trim())return;
+  const r=await (await fetch('/api/tags/rename',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({old:old,new:nw.trim()})})).json();
+  alert('已更新 '+r.updated+' 条记录');load();
+}
+async function delTag(name){
+  if(!confirm('从所有记录上删除标签 #'+name+'？记录本身不会被删。'))return;
+  const r=await (await fetch('/api/tags/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name})})).json();
+  alert('已更新 '+r.updated+' 条记录');load();
+}
+load();
+</script></body></html>

@@ -28,7 +28,7 @@ def db():
         c.execute("""CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY AUTOINCREMENT,type TEXT NOT NULL,content TEXT DEFAULT '',url TEXT DEFAULT '',title TEXT DEFAULT '',description TEXT DEFAULT '',snapshot_file TEXT DEFAULT '',thumb_file TEXT DEFAULT '',image_url TEXT DEFAULT '',text_content TEXT DEFAULT '',reading_minutes INTEGER DEFAULT 0,read_status TEXT DEFAULT 'unread',pinned INTEGER DEFAULT 0,favorite INTEGER DEFAULT 0,archived INTEGER DEFAULT 0,tags TEXT DEFAULT '[]',attachments TEXT DEFAULT '[]',user_id INTEGER DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)""")
         # migrations for v1 databases
         cols=[r[1] for r in c.execute("PRAGMA table_info(items)").fetchall()]
-        for col,ddl in [("thumb_file","TEXT DEFAULT ''"),("image_url","TEXT DEFAULT ''"),("user_id","INTEGER DEFAULT 1"),("attachments","TEXT DEFAULT '[]'")]:
+        for col,ddl in [("thumb_file","TEXT DEFAULT ''"),("image_url","TEXT DEFAULT ''"),("user_id","INTEGER DEFAULT 1"),("attachments","TEXT DEFAULT '[]'"),("deleted_at","TEXT DEFAULT ''"),("read_progress","INTEGER DEFAULT 0")]:
             if col not in cols: c.execute(f"ALTER TABLE items ADD COLUMN {col} {ddl}")
         for k,v in [("site_title","MemoShot"),("allow_registration","true"),("default_lang","zh-CN"),("snapshot_inlining","true")]:
             c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)",(k,v))
@@ -235,8 +235,15 @@ def items():
             else:
                 cur=conn.execute("INSERT INTO items(type,content,tags,attachments,user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",(typ,j.get("content",""),json.dumps(sorted(set(tags))),atts,uid,now(),now()))
         conn.commit(); return jsonify(row_json(conn.execute("SELECT * FROM items WHERE id=?",(cur.lastrowid,)).fetchone())),201
+    from datetime import timedelta
+    cutoff=(datetime.now(timezone.utc)-timedelta(days=30)).isoformat()
+    for r in conn.execute("SELECT * FROM items WHERE user_id=? AND deleted_at!='' AND deleted_at<?",(uid,cutoff)).fetchall():
+        hard_delete_row(conn,r)
     q=request.args.get("q",""); tag=request.args.get("tag",""); typ=request.args.get("type",""); status=request.args.get("status","")
     sql="SELECT * FROM items WHERE user_id=?"; args=[uid]
+    trash=request.args.get("trash","")
+    if trash: sql+=" AND deleted_at!=''"
+    else: sql+=" AND (deleted_at='' OR deleted_at IS NULL)"
     if status=="archived": sql+=" AND archived=1"
     elif status!="all": sql+=" AND archived=0"
     if typ: sql+=" AND type=?"; args.append(typ)
@@ -244,8 +251,19 @@ def items():
     if status=="favorite": sql+=" AND favorite=1"
     if tag: sql+=" AND tags LIKE ?"; args.append(f'%"{tag}"%')
     if q: sql+=" AND (content LIKE ? OR title LIKE ? OR description LIKE ? OR text_content LIKE ? OR url LIKE ?)"; args+=[f"%{q}%"]*5
-    sql+=" ORDER BY pinned DESC, created_at DESC LIMIT 500"
+    sql+=(" ORDER BY deleted_at DESC LIMIT 500" if trash else " ORDER BY pinned DESC, created_at DESC LIMIT 500")
     return jsonify([row_json(r) for r in conn.execute(sql,args).fetchall()])
+
+
+def hard_delete_row(conn,r):
+    for f,dir_ in ((r["snapshot_file"],SNAP_DIR),(r["thumb_file"],THUMB_DIR)):
+        if f and (dir_/f).exists(): (dir_/f).unlink()
+    att_names=[a.get("filename","") for a in json.loads(r["attachments"] or "[]")]
+    conn.execute("DELETE FROM items WHERE id=?",(r["id"],)); conn.commit()
+    for fn in att_names:
+        if fn and not conn.execute("SELECT COUNT(*) n FROM items WHERE attachments LIKE ?",('%'+fn+'%',)).fetchone()["n"]:
+            fp=UPLOAD_DIR/Path(fn).name
+            if fp.exists(): fp.unlink()
 
 @app.route("/api/items/<int:iid>",methods=["PATCH","DELETE"])
 @login_required
@@ -253,18 +271,14 @@ def item(iid):
     conn=db(); r=conn.execute("SELECT * FROM items WHERE id=? AND user_id=?",(iid,session["uid"])).fetchone()
     if not r: return jsonify(error="not found"),404
     if request.method=="DELETE":
-        for f,dir_ in ((r["snapshot_file"],SNAP_DIR),(r["thumb_file"],THUMB_DIR)):
-            if f and (dir_/f).exists(): (dir_/f).unlink()
-        att_names=[a.get("filename","") for a in json.loads(r["attachments"] or "[]")]
-        conn.execute("DELETE FROM items WHERE id=?",(iid,)); conn.commit()
-        for fn in att_names:
-            if fn and not conn.execute("SELECT COUNT(*) n FROM items WHERE attachments LIKE ?",('%'+fn+'%',)).fetchone()["n"]:
-                fp=UPLOAD_DIR/Path(fn).name
-                if fp.exists(): fp.unlink()
+        if request.args.get("hard"):
+            hard_delete_row(conn,r); return jsonify(ok=True)
+        conn.execute("UPDATE items SET deleted_at=? WHERE id=?",(now(),iid)); conn.commit()
         return jsonify(ok=True)
     j=request.get_json(force=True); sets=[]; args=[]
-    for k in ("content","title","description","read_status","pinned","favorite","archived"):
-        if k in j: sets.append(f"{k}=?"); args.append(int(j[k]) if k in ("pinned","favorite","archived") else j[k])
+    if j.get("restore"): sets.append("deleted_at=''")
+    for k in ("content","title","description","read_status","pinned","favorite","archived","read_progress"):
+        if k in j: sets.append(f"{k}=?"); args.append(int(j[k]) if k in ("pinned","favorite","archived","read_progress") else j[k])
     if "content" in j: sets.append("tags=?"); args.append(json.dumps(extract_tags(j["content"])))
     sets.append("updated_at=?"); args.append(now()); args.append(iid)
     conn.execute(f"UPDATE items SET {','.join(sets)} WHERE id=?",args); conn.commit()
@@ -300,11 +314,55 @@ def reader(iid):
     r=db().execute("SELECT * FROM items WHERE id=? AND user_id=?",(iid,session["uid"])).fetchone()
     if not r: abort(404)
     return render_template("reader.html",item=row_json(r))
+
+@app.route("/api/insights")
+@login_required
+def insights():
+    from datetime import timedelta
+    conn=db(); uid=session["uid"]
+    rows=conn.execute("SELECT created_at,read_status,type,archived FROM items WHERE user_id=? AND (deleted_at='' OR deleted_at IS NULL)",(uid,)).fetchall()
+    today=datetime.now(timezone.utc).date()
+    days=[]
+    for i in range(6,-1,-1):
+        d=today-timedelta(days=i)
+        days.append({"date":d.isoformat(),"count":sum(1 for r in rows if r["created_at"][:10]==d.isoformat())})
+    week=sum(d["count"] for d in days)
+    prev=sum(1 for r in rows if (today-timedelta(days=14)).isoformat()<=r["created_at"][:10]<(today-timedelta(days=7)).isoformat())
+    bm=[r for r in rows if r["type"]=="bookmark" and not r["archived"]]
+    rate=round(100*sum(1 for r in bm if r["read_status"]=="read")/len(bm)) if bm else 0
+    return jsonify(days=days,week=week,prev_week=prev,read_rate=rate,bookmarks=len(bm))
+
+@app.route("/api/tags/rename",methods=["POST"])
+@login_required
+def tag_rename():
+    j=request.get_json(force=True); old=(j.get("old") or "").strip(); new=(j.get("new") or "").strip().lstrip('#')
+    if not old or not new: return jsonify(error="bad"),400
+    conn=db(); uid=session["uid"]; n=0
+    for r in conn.execute("SELECT id,tags FROM items WHERE user_id=?",(uid,)).fetchall():
+        tg=json.loads(r["tags"] or "[]")
+        if old in tg:
+            tg=sorted(set(new if t==old else t for t in tg))
+            conn.execute("UPDATE items SET tags=? WHERE id=?",(json.dumps(tg),r["id"])); n+=1
+    conn.commit(); return jsonify(ok=True,updated=n)
+
+@app.route("/api/tags/delete",methods=["POST"])
+@login_required
+def tag_delete():
+    j=request.get_json(force=True); name=(j.get("name") or "").strip()
+    if not name: return jsonify(error="bad"),400
+    conn=db(); uid=session["uid"]; n=0
+    for r in conn.execute("SELECT id,tags FROM items WHERE user_id=?",(uid,)).fetchall():
+        tg=json.loads(r["tags"] or "[]")
+        if name in tg:
+            tg=[t for t in tg if t!=name]
+            conn.execute("UPDATE items SET tags=? WHERE id=?",(json.dumps(tg),r["id"])); n+=1
+    conn.commit(); return jsonify(ok=True,updated=n)
+
 @app.route("/api/stats")
 @login_required
 def stats():
-    c=db(); uid=session["uid"]; total=c.execute("SELECT COUNT(*) n FROM items WHERE user_id=?",(uid,)).fetchone()["n"]; notes=c.execute("SELECT COUNT(*) n FROM items WHERE user_id=? AND type='note'",(uid,)).fetchone()["n"]; unread=c.execute("SELECT COUNT(*) n FROM items WHERE user_id=? AND type='bookmark' AND read_status='unread' AND archived=0",(uid,)).fetchone()["n"]; tags={}
-    for r in c.execute("SELECT tags FROM items WHERE user_id=?",(uid,)):
+    c=db(); uid=session["uid"]; total=c.execute("SELECT COUNT(*) n FROM items WHERE user_id=? AND (deleted_at='' OR deleted_at IS NULL)",(uid,)).fetchone()["n"]; notes=c.execute("SELECT COUNT(*) n FROM items WHERE user_id=? AND type='note' AND (deleted_at='' OR deleted_at IS NULL)",(uid,)).fetchone()["n"]; unread=c.execute("SELECT COUNT(*) n FROM items WHERE user_id=? AND type='bookmark' AND read_status='unread' AND archived=0 AND (deleted_at='' OR deleted_at IS NULL)",(uid,)).fetchone()["n"]; tags={}
+    for r in c.execute("SELECT tags FROM items WHERE user_id=? AND (deleted_at='' OR deleted_at IS NULL)",(uid,)):
         for t in json.loads(r["tags"] or "[]"): tags[t]=tags.get(t,0)+1
     return jsonify(total=total,notes=notes,bookmarks=total-notes,unread=unread,tags=tags)
 @app.route("/api/export")
@@ -376,7 +434,7 @@ def system_info():
     return jsonify(cpu_pct=_cpu_pct(),load=list(os.getloadavg()),memory=mem,
       disk={"total":du.total,"used":du.used,"free":du.free,"pct":round(100*du.used/max(1,du.total),1)},
       data_sizes={"uploads":dir_size(UPLOAD_DIR),"snapshots":dir_size(SNAP_DIR),"thumbnails":dir_size(THUMB_DIR),"db":DB.stat().st_size if DB.exists() else 0},
-      network={"rx_total":rx,"tx_total":tx,**rate},version="2.3.5")
+      network={"rx_total":rx,"tx_total":tx,**rate},version="2.4.0")
 @app.route("/api/attachments")
 @login_required
 def attachments_api():
@@ -425,9 +483,15 @@ def attachments_page(): return render_template("attachments.html")
 @app.route("/links")
 @login_required
 def links_page(): return render_template("links.html")
+@app.route("/trash")
+@login_required
+def trash_page(): return render_template("trash.html")
+@app.route("/tags")
+@login_required
+def tags_page(): return render_template("tags.html")
 @app.route("/admin")
 @admin_required
 def admin_page(): return render_template("admin.html")
 @app.route("/healthz")
-def health(): return jsonify(ok=True,version="2.3.5")
+def health(): return jsonify(ok=True,version="2.4.0")
 if __name__=="__main__": app.run(host="0.0.0.0",port=int(os.environ.get("PORT",8000)))

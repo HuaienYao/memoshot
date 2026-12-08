@@ -21,6 +21,7 @@ class AttachmentsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Ui.init(this)
         window.statusBarColor = Ui.BRAND_DARK
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -29,7 +30,7 @@ class AttachmentsActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(Ui.CARD)
             setPadding(dp(8), dp(10), dp(16), dp(10))
         }
         header.addView(TextView(this).apply {
@@ -73,7 +74,7 @@ class AttachmentsActivity : Activity() {
     private fun renderRow(box: LinearLayout, a: org.json.JSONObject) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = Ui.rounded(Color.WHITE, 12, this@AttachmentsActivity).apply { setStroke(dp(1), Ui.LINE) }
+            background = Ui.rounded(Ui.CARD, 12, this@AttachmentsActivity).apply { setStroke(dp(1), Ui.LINE) }
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         if (a.optBoolean("is_image")) {
@@ -99,7 +100,7 @@ class AttachmentsActivity : Activity() {
         })
         val del = Button(this).apply {
             text = "🗑 删除附件"; textSize = 13.5f; setTextColor(Color.rgb(185, 28, 28))
-            background = Ui.rounded(Color.WHITE, 8, this@AttachmentsActivity).apply { setStroke(dp(1), Ui.LINE) }
+            background = Ui.rounded(Ui.CARD, 8, this@AttachmentsActivity).apply { setStroke(dp(1), Ui.LINE) }
             setOnClickListener {
                 AlertDialog.Builder(this@AttachmentsActivity)
                     .setMessage("确定删除附件「${a.optString("name")}」吗？")

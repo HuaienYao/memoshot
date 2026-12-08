@@ -20,6 +20,7 @@ class WebActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Ui.init(this)
         window.statusBarColor = Ui.BRAND_DARK
         val url = intent.getStringExtra("url") ?: ""
         val title = intent.getStringExtra("title") ?: "MemoShot"
@@ -29,7 +30,7 @@ class WebActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(Ui.CARD)
             setPadding(Ui.dp(this@WebActivity, 8), Ui.dp(this@WebActivity, 10), Ui.dp(this@WebActivity, 16), Ui.dp(this@WebActivity, 10))
         }
         header.addView(TextView(this).apply {
