@@ -12,11 +12,11 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
+import android.app.Activity
 import kotlin.math.sqrt
 
 // 全屏看图（原生实现，不依赖 WebView 组件）：双指缩放 / 双击放大还原 / 单指拖动，点 ✕ 或返回键关闭
-class ImageViewerActivity : AppCompatActivity() {
+class ImageViewerActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val path = intent.getStringExtra("path") ?: ""
