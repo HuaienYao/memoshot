@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>回收站 · {{site_title}}</title><link rel="stylesheet" href="/static/style.css"></head><body>
-<header class="topbar"><a class="logo" href="/" style="color:#fff;text-decoration:none">📸 {{site_title}}</a><nav class="topnav"><a href="/">首页</a><a href="/attachments">附件</a><a href="/links">链接</a><a href="/tags">标签</a><a href="/settings">设置</a></nav></header>
+<header class="topbar sub"><a class="logo" href="/" style="color:#fff;text-decoration:none">📸 {{site_title}}</a><nav class="topnav2"><a href="/">首页</a><a href="/attachments">附件</a><a href="/links">链接</a><a href="/tags">标签</a><a href="/trash" class="active">回收站</a></nav><span class="top-sp"></span><a class="top-set" href="/settings">⚙ 设置</a><a class="top-set" href="/logout">退出</a></header>
 <main><div class="page-head"><h2>🗑 回收站</h2><p class="muted">删除的记录先放这里，30 天后自动彻底删除。</p></div>
 <div class="row" style="margin-bottom:12px"><button onclick="restoreAll()">↩️ 全部恢复</button><button onclick="emptyTrash()" style="color:#dc2626">🧹 清空回收站</button></div>
 <div id="list"><p class="muted">加载中…</p></div></main>

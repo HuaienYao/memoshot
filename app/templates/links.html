@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>链接管理 · {{site_title}}</title><link rel="stylesheet" href="/static/style.css"></head><body>
-<header class="topbar"><a class="logo" href="/" style="color:#fff;text-decoration:none">📸 {{site_title}}</a><nav class="topnav"><a href="/">首页</a><a href="/attachments">附件</a><a href="/settings">设置</a></nav></header>
+<header class="topbar sub"><a class="logo" href="/" style="color:#fff;text-decoration:none">📸 {{site_title}}</a><nav class="topnav2"><a href="/">首页</a><a href="/attachments">附件</a><a href="/links" class="active">链接</a><a href="/tags">标签</a><a href="/trash">回收站</a></nav><span class="top-sp"></span><a class="top-set" href="/settings">⚙ 设置</a><a class="top-set" href="/logout">退出</a></header>
 <main><div class="page-head"><h2>🔗 链接管理</h2><p class="muted">所有带链接的记录，圆点表示阅读状态</p></div>
 <div class="row">{% if user.is_admin %}<label class="check"><input type="checkbox" id="scopeAll"> 查看全站（管理员）</label>{% endif %}<input id="q" placeholder="搜索链接 / 标题" style="flex:1"><select id="st" style="width:auto"><option value="">全部状态</option><option value="unread">未读</option><option value="read">已读</option></select></div>
 <div id="list" style="margin-top:12px"></div></main><script>

@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>设置 · {{site_title}}</title><link rel="stylesheet" href="/static/style.css"></head><body>
-<header class="topbar"><a class="logo" href="/" style="color:#fff;text-decoration:none">📸 {{site_title}}</a><nav class="topnav"><a href="/">首页</a><a href="/attachments">附件</a><a href="/links">链接</a>{% if user.is_admin %}<a href="/admin">全站</a>{% endif %}<a href="/logout">退出</a></nav><span class="user-chip" style="color:#c7d2fe">{{user.username}}{% if user.is_admin %} · 管理员{% endif %}</span></header>
+<header class="topbar sub"><a class="logo" href="/" style="color:#fff;text-decoration:none">📸 {{site_title}}</a><nav class="topnav2"><a href="/">首页</a><a href="/attachments">附件</a><a href="/links">链接</a><a href="/tags">标签</a><a href="/trash">回收站</a>{% if user.is_admin %}<a href="/admin">全站</a>{% endif %}</nav><span class="top-sp"></span><a class="top-set active" href="/settings">⚙ 设置</a><a class="top-set" href="/logout">退出</a></header>
 <main>{% if msg %}<p class="ok-banner">{{msg}}</p>{% endif %}
 {% if user.is_admin %}<section class="card col"><h3>🖥️ 服务器状态</h3><div id="sysGrid" class="sys-grid"><span class="muted">加载中…（每5秒刷新，网速为两次刷新间的平均速率）</span></div></section>{% endif %}
 <section class="card col"><h3>👤 我的账号</h3>
