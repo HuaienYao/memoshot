@@ -198,3 +198,6 @@ body.dark .ins-card{background:#1f2937;border-color:#374151}
 .ins-panel .ins-bars{display:flex;gap:6px;align-items:flex-end;height:110px;margin-top:0}
 .ins-panel .ins-col{flex:1;height:100%;justify-content:flex-end}
 body.dark .ins-panel{background:#1f2937;border-color:#374151}
+
+/* v2.5.4 composer polish */
+.composer #saveBtn{margin-left:auto;padding-left:24px;padding-right:24px}

@@ -548,7 +548,7 @@ def system_info():
     return jsonify(cpu_pct=_cpu_pct(),load=list(os.getloadavg()),memory=mem,
       disk={"total":du.total,"used":du.used,"free":du.free,"pct":round(100*du.used/max(1,du.total),1)},
       data_sizes={"uploads":dir_size(UPLOAD_DIR),"snapshots":dir_size(SNAP_DIR),"thumbnails":dir_size(THUMB_DIR),"db":DB.stat().st_size if DB.exists() else 0},
-      network={"rx_total":rx,"tx_total":tx,**rate},version="2.5.3")
+      network={"rx_total":rx,"tx_total":tx,**rate},version="2.5.4")
 @app.route("/api/attachments")
 @login_required
 def attachments_api():
@@ -607,5 +607,5 @@ def tags_page(): return render_template("tags.html")
 @admin_required
 def admin_page(): return render_template("admin.html")
 @app.route("/healthz")
-def health(): return jsonify(ok=True,version="2.5.3")
+def health(): return jsonify(ok=True,version="2.5.4")
 if __name__=="__main__": app.run(host="0.0.0.0",port=int(os.environ.get("PORT",8000)))
