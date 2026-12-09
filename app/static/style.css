@@ -189,3 +189,12 @@ body.dark .ins-card{background:#1f2937;border-color:#374151}
 .top-set.active{background:#4f46e5;color:#fff;font-weight:600}
 .topbar.sub{flex-wrap:wrap}
 @media(max-width:900px){.topbar.sub .topnav2{display:flex;order:3;flex:1 1 100%;margin:4px 0 2px;overflow-x:auto;padding-bottom:2px}}
+
+/* v2.5.3 insights back to collapsible, balanced layout */
+.ins-panel{background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:16px 18px;margin-top:10px}
+.ins-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center;margin-bottom:16px}
+.ins-stats b{display:block;font-size:20px;line-height:1.2}
+.ins-stats span{font-size:12px;color:#6b7280}
+.ins-panel .ins-bars{display:flex;gap:6px;align-items:flex-end;height:110px;margin-top:0}
+.ins-panel .ins-col{flex:1;height:100%;justify-content:flex-end}
+body.dark .ins-panel{background:#1f2937;border-color:#374151}
