@@ -438,7 +438,9 @@ def insights():
     prev=sum(1 for r in rows if (today-timedelta(days=14)).isoformat()<=r["created_at"][:10]<(today-timedelta(days=7)).isoformat())
     bm=[r for r in rows if r["type"]=="bookmark" and not r["archived"]]
     rate=round(100*sum(1 for r in bm if r["read_status"]=="read")/len(bm)) if bm else 0
-    return jsonify(days=days,week=week,prev_week=prev,read_rate=rate,bookmarks=len(bm))
+    unread_old=[r["created_at"] for r in bm if r["read_status"]=="unread"]
+    oldest_days=((today-datetime.fromisoformat(min(unread_old)).date()).days if unread_old else None)
+    return jsonify(days=days,week=week,prev_week=prev,read_rate=rate,bookmarks=len(bm),oldest_unread_days=oldest_days)
 
 @app.route("/api/tags/rename",methods=["POST"])
 @login_required
@@ -472,7 +474,11 @@ def stats():
     c=db(); uid=session["uid"]; total=c.execute("SELECT COUNT(*) n FROM items WHERE user_id=? AND (deleted_at='' OR deleted_at IS NULL)",(uid,)).fetchone()["n"]; notes=c.execute("SELECT COUNT(*) n FROM items WHERE user_id=? AND type='note' AND (deleted_at='' OR deleted_at IS NULL)",(uid,)).fetchone()["n"]; unread=c.execute("SELECT COUNT(*) n FROM items WHERE user_id=? AND type='bookmark' AND read_status='unread' AND archived=0 AND (deleted_at='' OR deleted_at IS NULL)",(uid,)).fetchone()["n"]; tags={}
     for r in c.execute("SELECT tags FROM items WHERE user_id=? AND (deleted_at='' OR deleted_at IS NULL)",(uid,)):
         for t in json.loads(r["tags"] or "[]"): tags[t]=tags.get(t,0)+1
-    return jsonify(total=total,notes=notes,bookmarks=total-notes,unread=unread,tags=tags)
+    favs=c.execute("SELECT COUNT(*) n FROM items WHERE user_id=? AND favorite=1 AND (deleted_at='' OR deleted_at IS NULL)",(uid,)).fetchone()["n"]
+    from datetime import timedelta as _td
+    wk=(datetime.now(timezone.utc)-_td(days=7)).isoformat()
+    week_new=c.execute("SELECT COUNT(*) n FROM items WHERE user_id=? AND created_at>=? AND (deleted_at='' OR deleted_at IS NULL)",(uid,wk)).fetchone()["n"]
+    return jsonify(total=total,notes=notes,bookmarks=total-notes,unread=unread,tags=tags,favorites=favs,week_new=week_new)
 @app.route("/api/export")
 @login_required
 def export(): return jsonify([row_json(r) for r in db().execute("SELECT * FROM items WHERE user_id=? ORDER BY created_at",(session["uid"],)).fetchall()])
@@ -542,7 +548,7 @@ def system_info():
     return jsonify(cpu_pct=_cpu_pct(),load=list(os.getloadavg()),memory=mem,
       disk={"total":du.total,"used":du.used,"free":du.free,"pct":round(100*du.used/max(1,du.total),1)},
       data_sizes={"uploads":dir_size(UPLOAD_DIR),"snapshots":dir_size(SNAP_DIR),"thumbnails":dir_size(THUMB_DIR),"db":DB.stat().st_size if DB.exists() else 0},
-      network={"rx_total":rx,"tx_total":tx,**rate},version="2.5.0")
+      network={"rx_total":rx,"tx_total":tx,**rate},version="2.5.1")
 @app.route("/api/attachments")
 @login_required
 def attachments_api():
@@ -601,5 +607,5 @@ def tags_page(): return render_template("tags.html")
 @admin_required
 def admin_page(): return render_template("admin.html")
 @app.route("/healthz")
-def health(): return jsonify(ok=True,version="2.5.0")
+def health(): return jsonify(ok=True,version="2.5.1")
 if __name__=="__main__": app.run(host="0.0.0.0",port=int(os.environ.get("PORT",8000)))
