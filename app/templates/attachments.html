@@ -1,14 +1,14 @@
 <!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>附件管理 · {{site_title}}</title><link rel="stylesheet" href="/static/style.css"></head><body>
 <header class="topbar"><a class="logo" href="/" style="color:#fff;text-decoration:none">📸 {{site_title}}</a><nav class="topnav"><a href="/">首页</a><a href="/links">链接</a><a href="/settings">设置</a></nav></header>
-<main><h2>📎 附件管理</h2>
+<main><div class="page-head"><h2>📎 附件管理</h2><p class="muted">所有上传的图片与文件，点图片可打开原图</p></div>
 {% if user.is_admin %}<section class="card col"><h3>💾 磁盘空间</h3><div id="sysGrid" class="sys-grid"><span class="muted">加载中…</span></div><div class="disk-bar"><div id="diskFill"></div></div><p id="diskText" class="muted"></p><p id="sizeText" class="muted"></p></section>{% endif %}
 <div class="row">{% if user.is_admin %}<label class="check"><input type="checkbox" id="scopeAll"> 查看全站所有用户的附件（管理员）</label>{% endif %}<input id="q" placeholder="按文件名 / 所属记录搜索" style="flex:1"></div>
-<div id="list" style="margin-top:12px"></div></main>
+<div id="list" class="att-grid" style="margin-top:12px"></div></main>
 <script src="/static/system.js"></script><script>
 const $=s=>document.querySelector(s);function fmt(n){return n>1e9?(n/1e9).toFixed(2)+' GB':n>1e6?(n/1e6).toFixed(1)+' MB':Math.round(n/1024)+' KB'}
 async function load(){const scope=$('#scopeAll')&&$('#scopeAll').checked?'all':'mine';const d=await (await fetch('/api/attachments?scope='+scope)).json();const q=($('#q').value||'').toLowerCase();
 const rows=d.filter(a=>!q||(a.name+a.item_title).toLowerCase().includes(q));
-$('#list').innerHTML=rows.length?rows.map(a=>`<div class="card" style="align-items:center">${a.is_image?`<img class="thumb-sm" src="${a.url}">`:`<div class="thumb-sm ph">📄</div>`}<div class="card-main"><b>${a.name}</b><div class="muted">${fmt(a.size)} · ${a.exists?'':'⚠️ 文件缺失 · '}所属：${a.item_type==='bookmark'?'🔖':'✍️'} ${a.item_title||'(无标题)'}${scope==='all'?' · 用户 '+a.owner:''} · ${a.created_at.slice(0,10)}</div></div><a href="${a.url}" target="_blank"><button>打开</button></a><button onclick="delAtt(${a.item_id},'${a.filename}')">删除</button></div>`).join(''):'<p class="muted">暂无附件</p>'}
+$('#list').innerHTML=rows.length?rows.map(a=>`<div class="att-card">${a.is_image?`<a href="${a.url}" target="_blank"><img src="${a.url}" loading="lazy"></a>`:`<div class="att-ph">📄</div>`}<div class="att-info"><b title="${a.name}">${a.name}</b><div class="muted">${fmt(a.size)} · ${a.created_at.slice(0,10)}${a.exists?'':' · ⚠️ 文件缺失'}</div><div class="muted">所属：${a.item_type==='bookmark'?'🔖':'✍️'} ${a.item_title||'(无标题)'}${scope==='all'?' · '+a.owner:''}</div></div><div class="att-actions"><a href="${a.url}" target="_blank"><button>打开</button></a><button onclick="delAtt(${a.item_id},'${a.filename}')">删除</button></div></div>`).join(''):'<p class="muted">暂无附件</p>'}
 async function delAtt(item_id,filename){if(!confirm('删除这个附件？'))return;await fetch('/api/attachments/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({item_id,filename})});load()}
 if($('#scopeAll'))$('#scopeAll').onchange=load;$('#q').oninput=load;load();
 </script></body></html>

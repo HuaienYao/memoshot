@@ -20,6 +20,12 @@ class ItemAdapter(
     var loading = false
     var hasData = false
 
+    fun itemAt(pos: Int): JSONObject? = if (pos >= 0 && pos < data.length()) data.optJSONObject(pos) else null
+
+    fun removeAt(pos: Int) {
+        if (pos >= 0 && pos < data.length()) { data.remove(pos); notifyItemRemoved(pos) }
+    }
+
     fun submit(arr: JSONArray) {
         data = arr
         hasData = true

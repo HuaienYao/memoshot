@@ -3,11 +3,14 @@ package com.memoshot.app
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import kotlin.concurrent.thread
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -21,6 +24,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
@@ -41,6 +45,11 @@ class MainActivity : Activity() {
     private var emptyView: TextView? = null
     private var chipRow: LinearLayout? = null
     private var pendingShareUrl: String? = null
+    private var undoBar: LinearLayout? = null
+    private var undoMsg: TextView? = null
+    private var undoBtnAction: (() -> Unit)? = null
+    private var undoRunnable: Runnable? = null
+    private val uiHandler = Handler(Looper.getMainLooper())
     private var pendingShareTitle: String? = null
     private val handler = Handler(Looper.getMainLooper())
 
@@ -326,6 +335,39 @@ class MainActivity : Activity() {
             }
         )
         recycler.adapter = adapter
+        // 滑动手势：右滑标已读（仅书签）/ 左滑归档，带撤销
+        val swipeCb = object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT) {
+            override fun onMove(r: RecyclerView, v: RecyclerView.ViewHolder, t: RecyclerView.ViewHolder) = false
+            override fun getSwipeDirs(r: RecyclerView, v: RecyclerView.ViewHolder): Int {
+                val item = adapter?.itemAt(v.bindingAdapterPosition) ?: return 0
+                return if (item.optString("type") == "bookmark") ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT else ItemTouchHelper.LEFT
+            }
+            override fun onSwiped(v: RecyclerView.ViewHolder, dir: Int) {
+                val pos = v.bindingAdapterPosition
+                val item = adapter?.itemAt(pos) ?: return
+                val id = item.optInt("id")
+                if (dir == ItemTouchHelper.RIGHT) {
+                    adapter?.notifyItemChanged(pos)
+                    swipeDo(id, JSONObject().put("read_status", "read"), "已标已读", JSONObject().put("read_status", "unread"))
+                } else {
+                    adapter?.removeAt(pos)
+                    swipeDo(id, JSONObject().put("archived", 1), "已归档", JSONObject().put("archived", 0))
+                }
+            }
+            override fun onChildDraw(c: Canvas, r: RecyclerView, v: RecyclerView.ViewHolder, dX: Float, dY: Float, state: Int, active: Boolean) {
+                val iv = v.itemView
+                val bg = Paint().apply { color = if (dX > 0) Color.parseColor("#22c55e") else Color.parseColor("#f59e0b") }
+                if (dX > 0) c.drawRect(iv.left.toFloat(), iv.top.toFloat(), iv.left + dX, iv.bottom.toFloat(), bg)
+                else if (dX < 0) c.drawRect(iv.right + dX, iv.top.toFloat(), iv.right.toFloat(), iv.bottom.toFloat(), bg)
+                val tp = Paint().apply { color = Color.WHITE; textSize = 38f; isFakeBoldText = true }
+                val label = if (dX > 0) "✓ 已读" else "🗄 归档"
+                val cy = iv.top + iv.height / 2f + 13f
+                if (dX > 50) c.drawText(label, iv.left + 30f, cy, tp)
+                if (dX < -50) c.drawText(label, iv.right - tp.measureText(label) - 30f, cy, tp)
+                super.onChildDraw(c, r, v, dX, dY, state, active)
+            }
+        }
+        ItemTouchHelper(swipeCb).attachToRecyclerView(recycler)
         swipe = SwipeRefreshLayout(this).apply {
             setColorSchemeColors(Ui.BRAND)
             addView(recycler, FrameLayout.LayoutParams(-1, -1))
@@ -340,6 +382,24 @@ class MainActivity : Activity() {
         }
         root.addView(page, FrameLayout.LayoutParams(-1, -1))
         root.addView(emptyView, FrameLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER })
+
+        // 滑动操作撤销条
+        val ub = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Ui.BRAND) }
+            setPadding(dp(18), dp(12), dp(10), dp(12))
+            visibility = View.GONE
+        }
+        undoMsg = TextView(this).apply { setTextColor(Color.WHITE); textSize = 14f }
+        val ubBtn = TextView(this).apply {
+            text = "撤销"; setTextColor(Color.parseColor("#fde68a")); textSize = 14f
+            setPadding(dp(18), dp(2), dp(10), dp(2))
+            setOnClickListener { undoBtnAction?.invoke(); ub.visibility = View.GONE }
+        }
+        ub.addView(undoMsg, LinearLayout.LayoutParams(0, -2, 1f))
+        ub.addView(ubBtn)
+        undoBar = ub
+        root.addView(ub, FrameLayout.LayoutParams(-1, -2).apply { gravity = Gravity.BOTTOM; bottomMargin = dp(76); leftMargin = dp(14); rightMargin = dp(14) })
 
         // 新建 FAB
         val fab = TextView(this).apply {
@@ -469,6 +529,28 @@ class MainActivity : Activity() {
             chip.setOnClickListener { curTag = ""; renderChips(); loadItems() }
             row.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
         }
+    }
+
+    private fun swipeDo(id: Int, body: JSONObject, msg: String, undoBody: JSONObject) {
+        thread {
+            val r = Api.patch(id, body)
+            runOnUiThread {
+                if (r.has("id")) showUndo(msg) {
+                    thread { Api.patch(id, undoBody); runOnUiThread { loadItems() } }
+                } else loadItems()
+            }
+        }
+    }
+
+    private fun showUndo(msg: String, action: () -> Unit) {
+        val bar = undoBar ?: return
+        undoMsg?.text = msg
+        undoBtnAction = action
+        bar.visibility = View.VISIBLE
+        undoRunnable?.let { uiHandler.removeCallbacks(it) }
+        val r = Runnable { bar.visibility = View.GONE }
+        undoRunnable = r
+        uiHandler.postDelayed(r, 4000)
     }
 
     private fun loadItems() {

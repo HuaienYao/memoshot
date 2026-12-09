@@ -1,26 +1,19 @@
-<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>回收站 · MemoShot</title><link rel="stylesheet" href="/static/style.css"></head>
-<body><main>
-<p><a href="/">← 返回首页</a></p>
-<h2>🗑 回收站</h2>
-<p class="muted">删除的记录先放在这里，可以恢复；超过 30 天会自动彻底清除。</p>
-<div id="list"><p class="muted">加载中…</p></div>
-</main>
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>回收站 · {{site_title}}</title><link rel="stylesheet" href="/static/style.css"></head><body>
+<header class="topbar"><a class="logo" href="/" style="color:#fff;text-decoration:none">📸 {{site_title}}</a><nav class="topnav"><a href="/">首页</a><a href="/attachments">附件</a><a href="/links">链接</a><a href="/tags">标签</a><a href="/settings">设置</a></nav></header>
+<main><div class="page-head"><h2>🗑 回收站</h2><p class="muted">删除的记录先放这里，30 天后自动彻底删除。</p></div>
+<div class="row" style="margin-bottom:12px"><button onclick="restoreAll()">↩️ 全部恢复</button><button onclick="emptyTrash()" style="color:#dc2626">🧹 清空回收站</button></div>
+<div id="list"><p class="muted">加载中…</p></div></main>
 <script>
-function esc(s){return (s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+const $=s=>document.querySelector(s);
+function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function daysLeft(iso){const d=Math.floor((Date.now()-new Date(iso).getTime())/86400000);return Math.max(0,30-d)}
 async function load(){
-  const items=await (await fetch('/api/items?trash=1')).json();
-  const el=document.getElementById('list');
-  if(!items.length){el.innerHTML='<p class="muted">回收站是空的。</p>';return}
-  el.innerHTML=items.map(i=>`<div class="card"><div class="main">
-    <div class="muted">${i.type==='bookmark'?'🔖 书签':'📝 笔记'} · 删除于 ${new Date(i.deleted_at).toLocaleString()}</div>
-    <h3 style="margin:6px 0">${esc(i.title||i.content||i.url||'(无标题)')}</h3>
-    ${i.url?`<div class="muted">${esc(i.url)}</div>`:''}
-    <div class="actions">
-      <button onclick="restore(${i.id})">↩️ 恢复</button>
-      <button class="danger" onclick="hardDel(${i.id})">彻底删除</button>
-    </div></div></div>`).join('');
+  const d=await (await fetch('/api/items?trash=1')).json();
+  $('#list').innerHTML=d.length?d.map(i=>`<div class="card">${i.has_thumb?`<img class="thumb" loading="lazy" src="/thumb/${i.id}">`:(i.type==='bookmark'?'<div class="thumb-ph">🔖</div>':'<div class="thumb-ph">✍️</div>')}<div class="card-main"><div class="muted">${i.type==='bookmark'?'🔖 书签':'✍️ 笔记'} · 删除于 ${(i.deleted_at||'').slice(0,10)} <span class="days-badge">还剩 ${daysLeft(i.deleted_at)} 天</span></div><h3>${esc(i.title||i.content||i.url||'(无标题)')}</h3><div class="actions"><button onclick="restore(${i.id})">↩️ 恢复</button><button onclick="hardDel(${i.id})" style="color:#dc2626">彻底删除</button></div></div></div>`).join(''):'<p class="muted">回收站是空的 🎉</p>';
 }
 async function restore(id){await fetch('/api/items/'+id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({restore:1})});load()}
-async function hardDel(id){if(!confirm('彻底删除后无法恢复，确定？'))return;await fetch('/api/items/'+id+'?hard=1',{method:'DELETE'});load()}
+async function hardDel(id){if(!confirm('彻底删除？不可恢复'))return;await fetch('/api/items/'+id+'?hard=1',{method:'DELETE'});load()}
+async function restoreAll(){await fetch('/api/trash/restore-all',{method:'POST'});load()}
+async function emptyTrash(){if(!confirm('清空回收站？全部彻底删除，不可恢复'))return;await fetch('/api/trash/empty',{method:'POST'});load()}
 load();
 </script></body></html>

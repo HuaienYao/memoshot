@@ -28,7 +28,7 @@ def db():
         c.execute("""CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY AUTOINCREMENT,type TEXT NOT NULL,content TEXT DEFAULT '',url TEXT DEFAULT '',title TEXT DEFAULT '',description TEXT DEFAULT '',snapshot_file TEXT DEFAULT '',thumb_file TEXT DEFAULT '',image_url TEXT DEFAULT '',text_content TEXT DEFAULT '',reading_minutes INTEGER DEFAULT 0,read_status TEXT DEFAULT 'unread',pinned INTEGER DEFAULT 0,favorite INTEGER DEFAULT 0,archived INTEGER DEFAULT 0,tags TEXT DEFAULT '[]',attachments TEXT DEFAULT '[]',user_id INTEGER DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)""")
         # migrations for v1 databases
         cols=[r[1] for r in c.execute("PRAGMA table_info(items)").fetchall()]
-        for col,ddl in [("thumb_file","TEXT DEFAULT ''"),("image_url","TEXT DEFAULT ''"),("user_id","INTEGER DEFAULT 1"),("attachments","TEXT DEFAULT '[]'"),("deleted_at","TEXT DEFAULT ''"),("read_progress","INTEGER DEFAULT 0")]:
+        for col,ddl in [("thumb_file","TEXT DEFAULT ''"),("image_url","TEXT DEFAULT ''"),("user_id","INTEGER DEFAULT 1"),("attachments","TEXT DEFAULT '[]'"),("deleted_at","TEXT DEFAULT ''"),("read_progress","INTEGER DEFAULT 0"),("fetch_failed","INTEGER DEFAULT 0")]:
             if col not in cols: c.execute(f"ALTER TABLE items ADD COLUMN {col} {ddl}")
         for k,v in [("site_title","MemoShot"),("allow_registration","true"),("default_lang","zh-CN"),("snapshot_inlining","true")]:
             c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)",(k,v))
@@ -222,16 +222,23 @@ def items():
     conn=db(); uid=session["uid"]
     if request.method=="POST":
         j=request.get_json(force=True); typ=j.get("type","note"); tags=extract_tags(j.get("content",""))+extract_tags(j.get("title","")); extra={}
+        _url=(j.get("url") or "").strip()
+        if _url and not j.get("force"):
+            dup=conn.execute("SELECT * FROM items WHERE user_id=? AND url=? AND (deleted_at='' OR deleted_at IS NULL) ORDER BY created_at ASC LIMIT 1",(uid,_url)).fetchone()
+            if dup:
+                d=row_json(dup); return jsonify(duplicate=True,item=d)
         if typ=="bookmark":
             url=j.get("url","").strip()
             if not url: return jsonify(error="url required"),400
             if j.get("fetch",True): extra=fetch_snapshot(url)
-            cur=conn.execute("INSERT INTO items(type,content,url,title,description,snapshot_file,thumb_file,image_url,text_content,reading_minutes,tags,user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(typ,j.get("content",""),url,j.get("title") or extra.get("title",""),j.get("description") or extra.get("description",""),extra.get("snapshot_file",""),extra.get("thumb_file",""),extra.get("image_url",""),extra.get("text",""),extra.get("reading_minutes",0),json.dumps(sorted(set(tags))),uid,now(),now()))
+            ff=1 if (j.get("fetch",True) and (extra.get("error") or (not extra.get("text") and not extra.get("title")))) else 0
+            cur=conn.execute("INSERT INTO items(type,content,url,title,description,snapshot_file,thumb_file,image_url,text_content,reading_minutes,tags,user_id,created_at,updated_at,fetch_failed) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(typ,j.get("content",""),url,j.get("title") or extra.get("title",""),j.get("description") or extra.get("description",""),extra.get("snapshot_file",""),extra.get("thumb_file",""),extra.get("image_url",""),extra.get("text",""),extra.get("reading_minutes",0),json.dumps(sorted(set(tags))),uid,now(),now(),ff))
         else:
             note_url=(j.get("url") or "").strip(); atts=json.dumps(j.get("attachments") or [])
             if note_url:
                 if j.get("fetch",True): extra=fetch_snapshot(note_url)
-                cur=conn.execute("INSERT INTO items(type,content,url,title,description,snapshot_file,thumb_file,image_url,text_content,reading_minutes,tags,attachments,user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(typ,j.get("content",""),note_url,extra.get("title",""),extra.get("description",""),extra.get("snapshot_file",""),extra.get("thumb_file",""),extra.get("image_url",""),extra.get("text",""),extra.get("reading_minutes",0),json.dumps(sorted(set(tags))),atts,uid,now(),now()))
+                ff=1 if (j.get("fetch",True) and (extra.get("error") or (not extra.get("text") and not extra.get("title")))) else 0
+                cur=conn.execute("INSERT INTO items(type,content,url,title,description,snapshot_file,thumb_file,image_url,text_content,reading_minutes,tags,attachments,user_id,created_at,updated_at,fetch_failed) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(typ,j.get("content",""),note_url,extra.get("title",""),extra.get("description",""),extra.get("snapshot_file",""),extra.get("thumb_file",""),extra.get("image_url",""),extra.get("text",""),extra.get("reading_minutes",0),json.dumps(sorted(set(tags))),atts,uid,now(),now(),ff))
             else:
                 cur=conn.execute("INSERT INTO items(type,content,tags,attachments,user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",(typ,j.get("content",""),json.dumps(sorted(set(tags))),atts,uid,now(),now()))
         conn.commit(); return jsonify(row_json(conn.execute("SELECT * FROM items WHERE id=?",(cur.lastrowid,)).fetchone())),201
@@ -241,7 +248,7 @@ def items():
         hard_delete_row(conn,r)
     q=request.args.get("q",""); tag=request.args.get("tag",""); typ=request.args.get("type",""); status=request.args.get("status","")
     sql="SELECT * FROM items WHERE user_id=?"; args=[uid]
-    trash=request.args.get("trash","")
+    trash=request.args.get("trash",""); progress=request.args.get("progress","")
     if trash: sql+=" AND deleted_at!=''"
     else: sql+=" AND (deleted_at='' OR deleted_at IS NULL)"
     if status=="archived": sql+=" AND archived=1"
@@ -251,7 +258,15 @@ def items():
     if status=="favorite": sql+=" AND favorite=1"
     if tag: sql+=" AND tags LIKE ?"; args.append(f'%"{tag}"%')
     if q: sql+=" AND (content LIKE ? OR title LIKE ? OR description LIKE ? OR text_content LIKE ? OR url LIKE ?)"; args+=[f"%{q}%"]*5
-    sql+=(" ORDER BY deleted_at DESC LIMIT 500" if trash else " ORDER BY pinned DESC, created_at DESC LIMIT 500")
+    if progress: sql+=" AND type='bookmark' AND archived=0 AND read_progress>0 AND read_progress<100"
+    if trash: sql+=" ORDER BY deleted_at DESC"
+    elif progress: sql+=" ORDER BY updated_at DESC"
+    else: sql+=" ORDER BY pinned DESC, created_at DESC"
+    try: limit=min(int(request.args.get("limit",500)),500)
+    except Exception: limit=500
+    try: offset=int(request.args.get("offset",0))
+    except Exception: offset=0
+    sql+=f" LIMIT {limit} OFFSET {offset}"
     return jsonify([row_json(r) for r in conn.execute(sql,args).fetchall()])
 
 
@@ -290,7 +305,8 @@ def refetch(iid):
     conn=db(); r=conn.execute("SELECT * FROM items WHERE id=? AND user_id=?",(iid,session["uid"])).fetchone()
     if not r or not r["url"]: return jsonify(error="no url"),400
     e=fetch_snapshot(r["url"])
-    conn.execute("UPDATE items SET title=?,description=?,snapshot_file=?,thumb_file=?,image_url=?,text_content=?,reading_minutes=?,updated_at=? WHERE id=?",(e.get("title") or r["title"],e.get("description",""),e.get("snapshot_file",""),e.get("thumb_file",""),e.get("image_url",""),e.get("text",""),e.get("reading_minutes",0),now(),iid)); conn.commit()
+    ff=1 if (e.get("error") or (not e.get("text") and not e.get("title"))) else 0
+    conn.execute("UPDATE items SET title=?,description=?,snapshot_file=?,thumb_file=?,image_url=?,text_content=?,reading_minutes=?,updated_at=?,fetch_failed=? WHERE id=?",(e.get("title") or r["title"],e.get("description",""),e.get("snapshot_file",""),e.get("thumb_file",""),e.get("image_url",""),e.get("text",""),e.get("reading_minutes",0),now(),iid,ff)); conn.commit()
     return jsonify(row_json(conn.execute("SELECT * FROM items WHERE id=?",(iid,)).fetchone()))
 
 @app.route("/thumb/<int:iid>")
@@ -313,7 +329,99 @@ def snapshot(iid):
 def reader(iid):
     r=db().execute("SELECT * FROM items WHERE id=? AND user_id=?",(iid,session["uid"])).fetchone()
     if not r: abort(404)
-    return render_template("reader.html",item=row_json(r))
+    nxt=db().execute("SELECT id FROM items WHERE user_id=? AND type='bookmark' AND read_status='unread' AND archived=0 AND (deleted_at='' OR deleted_at IS NULL) AND id!=? ORDER BY created_at DESC LIMIT 1",(session["uid"],iid)).fetchone()
+    return render_template("reader.html",item=row_json(r),next_id=(nxt["id"] if nxt else None))
+
+@app.route("/api/trash/empty",methods=["POST"])
+@login_required
+def trash_empty():
+    conn=db(); uid=session["uid"]; n=0
+    for r in conn.execute("SELECT * FROM items WHERE user_id=? AND deleted_at!=''",(uid,)).fetchall():
+        hard_delete_row(conn,r); n+=1
+    return jsonify(ok=True,removed=n)
+
+@app.route("/api/trash/restore-all",methods=["POST"])
+@login_required
+def trash_restore_all():
+    conn=db(); cur=conn.execute("UPDATE items SET deleted_at='' WHERE user_id=? AND deleted_at!=''",(session["uid"],)); conn.commit()
+    return jsonify(ok=True,restored=cur.rowcount)
+
+@app.route("/api/import-bookmarks",methods=["POST"])
+@login_required
+def import_bookmarks():
+    f=request.files.get("file")
+    if not f: return jsonify(error="no file"),400
+    soup=BeautifulSoup(f.read().decode("utf-8","ignore"),"lxml")
+    conn=db(); uid=session["uid"]; added=0; skipped=0; seen=set()
+    for a in soup.find_all("a"):
+        url=(a.get("href") or "").strip()
+        if not url.startswith(("http://","https://")) or url in seen: continue
+        seen.add(url)
+        if conn.execute("SELECT COUNT(*) n FROM items WHERE user_id=? AND url=? AND (deleted_at='' OR deleted_at IS NULL)",(uid,url)).fetchone()["n"]:
+            skipped+=1; continue
+        title=(a.get_text() or "").strip() or url; ts=now(); ad=a.get("add_date")
+        if ad and str(ad).isdigit():
+            try: ts=datetime.fromtimestamp(int(ad),timezone.utc).isoformat()
+            except Exception: pass
+        conn.execute("INSERT INTO items(type,content,url,title,tags,user_id,created_at,updated_at) VALUES('bookmark','',?,?,?,?,?,?)",(url,title,"[]",uid,ts,now())); added+=1
+    conn.commit(); return jsonify(ok=True,added=added,skipped=skipped)
+
+def _backups_dir():
+    d=DATA/"backups"; d.mkdir(exist_ok=True); return d
+
+def do_backup():
+    import tarfile,shutil,sqlite3 as _sq
+    bd=_backups_dir(); day=datetime.now().strftime("%Y%m%d"); target=bd/f"memoshot-{day}.tar.gz"
+    if target.exists(): return target.name
+    lock=bd/f".lock-{day}"
+    try:
+        fd=os.open(str(lock),os.O_CREAT|os.O_EXCL|os.O_WRONLY); os.close(fd)
+    except FileExistsError: return ""
+    try:
+        stage=bd/f".stage-{os.getpid()}"; shutil.rmtree(stage,ignore_errors=True); stage.mkdir()
+        src=_sq.connect(f"file:{DB}?mode=ro",uri=True); dst=_sq.connect(str(stage/"memoshot.db")); src.backup(dst); dst.close(); src.close()
+        for sub in ("snapshots","thumbnails","uploads"):
+            srcdir=DATA/sub
+            if srcdir.exists(): shutil.copytree(srcdir,stage/sub)
+        tmp=bd/f".tmp-{os.getpid()}.tar.gz"
+        with tarfile.open(tmp,"w:gz") as tf: tf.add(stage,arcname=f"memoshot-{day}")
+        os.replace(tmp,target); shutil.rmtree(stage,ignore_errors=True)
+        for old in sorted(bd.glob("memoshot-*.tar.gz"),reverse=True)[7:]: old.unlink(missing_ok=True)
+        return target.name
+    finally:
+        lock.unlink(missing_ok=True)
+
+def _backup_loop():
+    import time as _t
+    while True:
+        try: do_backup()
+        except Exception: pass
+        _t.sleep(3600)
+
+import threading as _th; _th.Thread(target=_backup_loop,daemon=True).start()
+
+@app.route("/api/backups")
+@login_required
+def backups_list():
+    if not current_user()["is_admin"]: return jsonify(error="admin only"),403
+    out=[]
+    for f in sorted(_backups_dir().glob("memoshot-*.tar.gz"),reverse=True):
+        out.append({"name":f.name,"size":f.stat().st_size,"created":datetime.fromtimestamp(f.stat().st_mtime).isoformat()})
+    return jsonify(out)
+
+@app.route("/api/backups/run",methods=["POST"])
+@login_required
+def backups_run():
+    if not current_user()["is_admin"]: return jsonify(error="admin only"),403
+    return jsonify(ok=True,name=do_backup())
+
+@app.route("/api/backups/<name>")
+@login_required
+def backups_download(name):
+    if not current_user()["is_admin"]: return jsonify(error="admin only"),403
+    f=_backups_dir()/Path(name).name
+    if not f.exists() or not f.name.startswith("memoshot-"): abort(404)
+    return send_file(f,as_attachment=True,download_name=f.name)
 
 @app.route("/api/insights")
 @login_required
@@ -434,7 +542,7 @@ def system_info():
     return jsonify(cpu_pct=_cpu_pct(),load=list(os.getloadavg()),memory=mem,
       disk={"total":du.total,"used":du.used,"free":du.free,"pct":round(100*du.used/max(1,du.total),1)},
       data_sizes={"uploads":dir_size(UPLOAD_DIR),"snapshots":dir_size(SNAP_DIR),"thumbnails":dir_size(THUMB_DIR),"db":DB.stat().st_size if DB.exists() else 0},
-      network={"rx_total":rx,"tx_total":tx,**rate},version="2.4.0")
+      network={"rx_total":rx,"tx_total":tx,**rate},version="2.5.0")
 @app.route("/api/attachments")
 @login_required
 def attachments_api():
@@ -493,5 +601,5 @@ def tags_page(): return render_template("tags.html")
 @admin_required
 def admin_page(): return render_template("admin.html")
 @app.route("/healthz")
-def health(): return jsonify(ok=True,version="2.4.0")
+def health(): return jsonify(ok=True,version="2.5.0")
 if __name__=="__main__": app.run(host="0.0.0.0",port=int(os.environ.get("PORT",8000)))
