@@ -108,7 +108,8 @@ class DetailActivity : Activity() {
             if (note.isNotEmpty()) {
                 body.addView(sectionTitle("我的备注"))
                 body.addView(TextView(this).apply {
-                    text = note; textSize = 15f; setTextColor(Color.rgb(55, 65, 81)); setLineSpacing(0f, 1.4f)
+                    text = Md.render(note); textSize = 15f; setTextColor(Color.rgb(55, 65, 81)); setLineSpacing(0f, 1.4f)
+                    movementMethod = android.text.method.LinkMovementMethod.getInstance()
                 })
             }
             val text = item.optString("text_content")
@@ -124,8 +125,9 @@ class DetailActivity : Activity() {
             }
         } else {
             body.addView(TextView(this).apply {
-                text = item.optString("content")
-                textSize = 17f; setTextColor(Ui.INK); setLineSpacing(0f, 1.45f)
+                text = Md.render(item.optString("content"))
+                textSize = 16f; setTextColor(Ui.INK); setLineSpacing(0f, 1.45f)
+                movementMethod = android.text.method.LinkMovementMethod.getInstance()
             })
             body.addView(TextView(this).apply {
                 text = Ui.fmtTime(item.optString("created_at"))

@@ -94,6 +94,34 @@ class EditActivity : Activity() {
             root.addView(attachList, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         }
 
+        if (mode == "note" || mode == "edit") {
+            val preview = TextView(this).apply {
+                textSize = 15.5f; setTextColor(Ui.INK); setLineSpacing(0f, 1.5f)
+                visibility = View.GONE
+                movementMethod = android.text.method.LinkMovementMethod.getInstance()
+                background = Ui.rounded(Ui.CARD, 10, this@EditActivity).apply { setStroke(dp(1), Ui.LINE) }
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
+            val previewBtn = Button(this).apply {
+                text = "👁 预览 Markdown"; textSize = 14f; setTextColor(Ui.INK)
+                background = Ui.rounded(Ui.CARD, 10, this@EditActivity).apply { setStroke(dp(1), Ui.LINE) }
+                setOnClickListener {
+                    if (preview.visibility == View.GONE) {
+                        preview.text = Md.render(contentInput.text.toString())
+                        preview.visibility = View.VISIBLE
+                        contentInput.visibility = View.GONE
+                        text = "✏️ 继续编辑"
+                    } else {
+                        preview.visibility = View.GONE
+                        contentInput.visibility = View.VISIBLE
+                        text = "👁 预览 Markdown"
+                    }
+                }
+            }
+            root.addView(previewBtn, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+            root.addView(preview, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        }
+
         val busy = ProgressBar(this).apply { visibility = View.GONE }
         val saveBtn = Button(this).apply {
             text = "保存"; textSize = 16f; setTextColor(Color.WHITE)

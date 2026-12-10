@@ -69,7 +69,7 @@ class ItemAdapter(
             Ui.gone(h.text, body.isEmpty())
         } else {
             h.title.visibility = View.GONE
-            h.text.text = content
+            h.text.text = if (item.optString("type") == "note") Md.strip(content) else content
             h.text.maxLines = 6
         }
 
