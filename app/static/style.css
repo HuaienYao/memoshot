@@ -249,3 +249,10 @@ body.dark .md-bar button{background:#1e1b4b;border-color:#3730a3;color:#c7d2fe}
 .actions{justify-content:flex-end}
 .card-menu-wrap{margin-left:0}
 .expand-btn{display:block;width:100%;text-align:center;margin-top:2px}
+
+/* v2.6.0 polish 3: live split preview in MD mode (version stays 2.6.0) */
+#editSplit.split{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+#editSplit.split #mdPreview{max-height:340px;overflow:auto;margin-bottom:0}
+@media (max-width:900px){#editSplit.split{grid-template-columns:1fr}}
+
+@media (max-width:520px){#search{min-width:0}.search-wrap{min-width:0}.topbar{gap:4px}.menu-btn{padding:4px 4px}}
