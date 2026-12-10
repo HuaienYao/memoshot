@@ -227,4 +227,16 @@ body.dark .md hr{border-color:#374151}
 body.dark .md-preview{background:#111827;border-color:#4338ca}
 body.dark .md a{color:#a5b4fc}
 
-.card .desc.md{-webkit-line-clamp:8}
+.card .desc.md{display:block}
+.card .desc.md.clamp{display:-webkit-box;-webkit-line-clamp:8}
+
+/* v2.6.0 polish: right cluster, expand, md toolbar (version stays 2.6.0) */
+.row-right{margin-left:auto;display:flex;gap:8px;align-items:center}
+.composer #saveBtn{margin-left:0}
+.expand-btn{background:none;border:none;color:#4f46e5;font-size:13px;padding:3px 0;cursor:pointer}
+body.dark .expand-btn{color:#a5b4fc}
+.note-body.clamp{cursor:pointer}
+.md-bar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.md-bar button{background:#eef2ff;border:1px solid #e0e7ff;color:#3730a3;border-radius:8px;padding:5px 10px;font-size:13px;cursor:pointer}
+body.dark .md-bar button{background:#1e1b4b;border-color:#3730a3;color:#c7d2fe}
+#mdToggle.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
