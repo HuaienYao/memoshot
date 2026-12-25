@@ -35,7 +35,7 @@ class EditActivity : Activity() {
         buildUi()
     }
 
-    private fun field(hint: String, multi: Boolean, minLines: Int): EditText = EditText(this).apply {
+    private fun field(hint: String, multi: Boolean): EditText = EditText(this).apply {
         this.hint = hint
         setTextColor(Ui.INK); setHintTextColor(Color.rgb(156, 163, 175))
         background = Ui.rounded(Ui.CARD, 10, this@EditActivity).apply { setStroke(dp(1), Ui.LINE) }
@@ -43,8 +43,8 @@ class EditActivity : Activity() {
         textSize = 15f
         if (multi) {
             isSingleLine = false
-            this.minLines = minLines
             gravity = Gravity.TOP
+            isVerticalScrollBarEnabled = true
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
         } else setSingleLine(true)
     }
@@ -65,18 +65,18 @@ class EditActivity : Activity() {
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         })
 
-        val urlInput = field("粘贴网址 https://…", false, 1)
-        val contentInput = field("写点什么…（用 #标签 分类）", true, 6)
+        val urlInput = field("粘贴网址 https://…", false)
+        val contentInput = field("写点什么…（用 #标签 分类）", true)
         if (mode == "edit") contentInput.setText(intent.getStringExtra("content") ?: "")
 
         if (mode == "bookmark") {
             root.addView(urlInput, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
             contentInput.hint = "备注（可不填）"
-            root.addView(contentInput, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+            root.addView(contentInput, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(10) })
         } else if (mode == "edit") {
-            root.addView(contentInput, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+            root.addView(contentInput, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(14) })
         } else if (mode == "note") {
-            root.addView(contentInput, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+            root.addView(contentInput, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(14) })
             root.addView(urlInput, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
             urlInput.hint = "附带链接（可不填，填了会自动抓标题和快照）"
             val attachBtn = Button(this).apply {
@@ -90,7 +90,7 @@ class EditActivity : Activity() {
                 }
             }
             root.addView(attachBtn, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-            attachList = TextView(this).apply { textSize = 13f; setTextColor(Ui.SUB) }
+            attachList = TextView(this).apply { textSize = 13f; setTextColor(Ui.SUB); maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END }
             root.addView(attachList, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         }
 
@@ -99,6 +99,7 @@ class EditActivity : Activity() {
                 textSize = 15.5f; setTextColor(Ui.INK); setLineSpacing(0f, 1.5f)
                 visibility = View.GONE
                 movementMethod = android.text.method.LinkMovementMethod.getInstance()
+                isVerticalScrollBarEnabled = true
                 background = Ui.rounded(Ui.CARD, 10, this@EditActivity).apply { setStroke(dp(1), Ui.LINE) }
                 setPadding(dp(12), dp(10), dp(12), dp(10))
             }
@@ -119,7 +120,7 @@ class EditActivity : Activity() {
                 }
             }
             root.addView(previewBtn, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-            root.addView(preview, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            root.addView(preview, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(8) })
         }
 
         val busy = ProgressBar(this).apply { visibility = View.GONE }

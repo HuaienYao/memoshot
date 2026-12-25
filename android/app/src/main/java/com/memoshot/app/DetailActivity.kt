@@ -188,17 +188,25 @@ class DetailActivity : Activity() {
             }
         }
 
-        // 操作按钮区
-        body.addView(sectionTitle("操作"))
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        body.addView(actions)
+        // 操作按钮区：固定在底部横向滚动，长内容也不用滚到底找按钮
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(16), dp(10), dp(16), dp(14))
+        }
+        val actionsScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setBackgroundColor(Ui.PAGE_BG)
+            addView(actions)
+        }
+        root.addView(actionsScroll, LinearLayout.LayoutParams(-1, -2))
         fun actionBtn(label: String, block: () -> Unit) {
             val b = Button(this).apply {
-                text = label; textSize = 15f; setTextColor(Ui.INK)
-                background = Ui.rounded(Ui.CARD, 10, this@DetailActivity).apply { setStroke(dp(1), Ui.LINE) }
+                text = label; textSize = 14f; setTextColor(Ui.INK)
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                background = Ui.rounded(Ui.CARD, 999, this@DetailActivity).apply { setStroke(dp(1), Ui.LINE) }
                 setOnClickListener { block() }
             }
-            actions.addView(b, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            actions.addView(b, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
         }
 
         if (isBookmark) {
