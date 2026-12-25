@@ -74,9 +74,25 @@ function mdWrap(before,after,ph){const ta=$('#content');const st=ta.selectionSta
 function mdLines(fn){const ta=$('#content');const st=ta.selectionStart,en=ta.selectionEnd;const v=ta.value;const ls=v.lastIndexOf('\n',st-1)+1;const seg=v.slice(ls,en);ta.setRangeText(seg.split('\n').map(fn).join('\n'),ls,en,'end');ta.focus();refreshPreview()}
 function mdInsert(kind){const ta=$('#content');if(kind==='bold')mdWrap('**','**','粗体');else if(kind==='italic')mdWrap('*','*','斜体');else if(kind==='strike')mdWrap('~~','~~','删除线');else if(kind==='code')mdWrap('`','`','code');else if(kind==='pre')mdWrap('```\n','\n```','code');else if(kind==='link')mdWrap('[','](https://)','链接文字');else if(kind==='h')mdLines(l=>'## '+l);else if(kind==='ul')mdLines(l=>'- '+l);else if(kind==='task')mdLines(l=>'- [ ] '+l);else if(kind==='quote')mdLines(l=>'> '+l);else if(kind==='ol'){let n=0;mdLines(l=>{n++;return n+'. '+l})}else if(kind==='hr'){const st=ta.selectionStart;ta.setRangeText('\n---\n',st,ta.selectionEnd,'end');ta.focus();refreshPreview()}else if(kind==='table'){const st=ta.selectionStart;ta.setRangeText('\n| 列1 | 列2 |\n|---|---|\n| 内容 | 内容 |\n',st,ta.selectionEnd,'end');ta.focus();refreshPreview()}}
 $('#mdToggle').onclick=()=>{mdBarOn=!mdBarOn;localStorage.setItem('mdBar',mdBarOn?'1':'0');applyMdMode()};
-function applyMdMode(){$('#mdBar').classList.toggle('hidden',!mdBarOn);$('#mdToggle').classList.toggle('on',mdBarOn);$('#editSplit').classList.toggle('split',mdBarOn);if(mdBarOn){if(previewOn)setPreview(false);$('#mdPreview').classList.remove('hidden');$('#previewBtn').style.display='none';refreshPreview()}else{$('#mdPreview').classList.add('hidden');$('#previewBtn').style.display=''}}
+function applyMdMode(){$('#content').classList.toggle('mono',mdBarOn);$('#mdBar').classList.toggle('hidden',!mdBarOn);$('#mdToggle').classList.toggle('on',mdBarOn);$('#editSplit').classList.toggle('split',mdBarOn);if(mdBarOn){if(previewOn)setPreview(false);$('#mdPreview').classList.remove('hidden');$('#previewBtn').style.display='none';refreshPreview()}else{$('#mdPreview').classList.add('hidden');$('#previewBtn').style.display=''}}
 if(mdBarOn)applyMdMode()
 
 function readMins(i){if(i.type==='bookmark')return i.reading_minutes||0;const n=(i.content||'').length;return n?Math.max(1,Math.ceil(n/400)):0}
 
 $('#content').addEventListener('input',refreshPreview);
+
+// code copy: block button (top-right) + inline code click
+function copyText(t,el){
+  const done=()=>{
+    if(el.classList.contains('code-copy')){const o=el.textContent;el.textContent='✓ 已复制';el.classList.add('ok');setTimeout(()=>{el.textContent=o;el.classList.remove('ok')},1500)}
+    else{el.classList.add('copied');setTimeout(()=>el.classList.remove('copied'),1200)}
+  };
+  const fallback=()=>{const ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy')}catch(e){}ta.remove();done()};
+  if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(t).then(done).catch(fallback);else fallback();
+}
+document.addEventListener('click',e=>{
+  const btn=e.target.closest('.code-copy');
+  if(btn){e.preventDefault();e.stopPropagation();const c=btn.closest('.codeblock').querySelector('pre code');copyText(c?c.innerText:'',btn);return}
+  const ic=e.target.closest('.md code.ic');
+  if(ic){e.preventDefault();e.stopPropagation();copyText(ic.innerText,ic)}
+},true);

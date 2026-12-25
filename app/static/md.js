@@ -12,7 +12,7 @@ function renderMd(src) {
     s = s.replace(/\[([^\]]+)\]\((https?:[^)\s]+|mailto:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
     s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/__([^_]+)__/g, '<strong>$1</strong>');
     s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>').replace(/~~([^~]+)~~/g, '<del>$1</del>');
-    s = s.replace(/\u0001(\d+)\u0002/g, (m, n) => '<code>' + codes[+n] + '</code>');
+    s = s.replace(/\u0001(\d+)\u0002/g, (m, n) => '<code class="ic" title="点击复制">' + codes[+n] + '</code>');
     return s;
   };
   let html = '', i = 0, listType = null, para = [];
@@ -22,10 +22,13 @@ function renderMd(src) {
     const ln = lines[i];
     if (/^```/.test(ln)) {
       flushPara(); closeList();
+      const lang = ln.replace(/^```/, '').trim().split(/\s+/)[0].replace(/[^a-zA-Z0-9+#.-]/g, '');
       const buf = []; i++;
       while (i < lines.length && !/^```/.test(lines[i])) { buf.push(lines[i]); i++; }
       i++;
-      html += '<pre><code>' + buf.join('\n') + '</code></pre>';
+      html += '<div class="codeblock"><div class="code-head"><span class="code-lang">' + (lang || 'code') +
+        '</span><button type="button" class="code-copy" title="复制代码">⧉ 复制</button></div>' +
+        '<pre><code>' + buf.join('\n') + '</code></pre></div>';
       continue;
     }
     const h = ln.match(/^(#{1,6})\s+(.*)/);
